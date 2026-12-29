@@ -1,0 +1,2227 @@
+============================================================================================
+     DIGITAL TWIN-BASED PREDICTIVE MAINTENANCE FOR AERO-ENGINES USING MULTIBRANCH LSTM      
+                               Project Report (text version)                                
+============================================================================================
+
+Anil Neerukonda Institute of Technology and Sciences (Autonomous)
+Sangivalasa, Visakhapatnam - 531162          Academic year: 2023-2027
+
+Submitted by:
+  A23126552225   Nuka Sai Poojitha
+  A23126552205   G. Krishna Manas
+  A23126552196   B. Jayanth
+  A23126552232   Prasanth
+
+Under the guidance of: Dr. R. Sivaranjani
+Department: Computer Science and Engineering (AI&ML)   [please confirm]
+
+STATUS OF THIS DOCUMENT
+-----------------------
+  - Sections 1-7 and 9-10 are complete.
+  - Section 8 contains only facts that can already be checked: the dataset analysis, the
+    test-set statistics, and test scenarios built from real engines. Results that can only
+    come from training the model (accuracy, training curves, baseline comparison, ablation,
+    timings) are shown as tables marked [TO BE FILLED AFTER EXPERIMENTS]. No result has been
+    invented.
+  - Appendix A is the step-by-step technical implementation with formulas, worked on the
+    real values of Engine 1. The model parameters in that example are small example numbers
+    (clearly marked), because real parameters only come from training.
+  - Every dataset number in this document was calculated directly from train_FD001.txt,
+    test_FD001.txt and RUL_FD001.txt.
+
+
+
+TABLE OF CONTENTS
+=================
+
+1. Abstract
+2. Introduction
+   2.1 Background and Motivation
+   2.2 Research Objectives and Scope
+   2.3 Organization of the Report
+3. Literature Survey
+   3.1 Existing Predictive Maintenance Techniques
+   3.2 Deep Learning-Based RUL Prediction
+   3.3 Attention Mechanisms and Ensemble Learning
+   3.4 Digital Twin and Agentic AI Applications
+   3.5 Research Gaps and Motivation
+4. Problem Statement and Existing System
+   4.1 Problem Definition
+   4.2 Existing System Workflow
+   4.3 Limitations of Existing Approaches
+5. Proposed Solution
+   5.1 Overview of the Proposed System
+   5.2 Key Components and Technical Contributions
+   5.3 Dataset and Sensor Parameters
+   5.4 Expected Advantages
+6. Methodology
+   6.1 Data Understanding and Preprocessing
+   6.2 Feature Selection and Sequence Generation
+   6.3 Multibranch LSTM Model Development
+   6.4 Attention-Based Feature Fusion
+   6.5 XGBoost-Based RUL Prediction
+   6.6 Digital Twin and Agentic AI-Based Decision Support
+   6.7 Model Training and Performance Evaluation Metrics
+7. System Architecture
+   7.1 Overall System Architecture
+   7.2 Data Acquisition and Preprocessing Layer
+   7.3 Multibranch LSTM and Attention Fusion Layer
+   7.4 RUL Prediction and Digital Twin Layer
+   7.5 Agentic AI and Maintenance Decision Support Layer
+   7.6 Dashboard, Alerts, and Deployment
+   7.7 End-to-End System Workflow
+8. Experimental Results and System Validation
+   8.1 Experimental Environment and Configuration
+   8.2 Dataset Analysis
+   8.3 Model Training and Validation Results
+   8.4 RUL Prediction Performance
+   8.5 Comparison with Baseline Models
+   8.6 Ablation and Computational Efficiency Analysis
+   8.7 Input–Output Testing and Validation
+   8.8 Discussion of Results
+9. Conclusion and Future Work
+10. References
+Appendices
+   Appendix A: Worked Numerical Example (Technical Implementation with Real Values)
+   Appendix B: Sensor Reference Table
+   Appendix C: Pseudo-Code of Training and Prediction
+   Appendix D: Test Scenario Inputs and Expected Outputs
+
+
+
+1. Abstract
+===========
+
+The Digital Twin paradigm is an advanced approach for predictive maintenance that
+continuously monitors and models aero-engine health using real-time sensor data. This
+project proposes a Digital Twin-Based Predictive Maintenance system using a Multibranch LSTM
+model to accurately predict the Remaining Useful Life (RUL) of aero-engines. Sensor data
+from the NASA C-MAPSS dataset is preprocessed into multiple feature branches, including
+temperature, pressure, rotational speed, and operating conditions, to capture different
+degradation patterns. The predicted engine health is synchronized with the Digital Twin,
+enabling continuous monitoring, anomaly detection, degradation simulation, and maintenance
+planning. The integration of Digital Twin technology with the Multibranch LSTM model
+provides an intelligent and efficient solution for predictive maintenance.
+
+Existing Digital Twin solutions for predictive maintenance are mostly based on single-branch
+sequential models, which do not fully capture the varied temporal dynamics of multichannel
+aero-engine sensor data, and the multibranch solutions reported in the literature depend on
+heavy 3D visualization that requires GPU-class hardware and does not act on its predictions.
+To address these limitations, the proposed system groups the 15 informative sensors of the
+NASA C-MAPSS FD001 subset into temperature, pressure, rotational-speed, and other branches.
+Each branch is processed by its own LSTM network, an attention mechanism weighs the
+branches, and an XGBoost regressor produces the final RUL estimate. A lightweight Digital
+Twin tracks the health state of each engine, and an alert and maintenance-recommendation
+module converts the predicted RUL into actionable decisions, which are presented on a
+dashboard that does not require Unity or a dedicated GPU. The system will be evaluated on
+the C-MAPSS test engines using RMSE, MAE, R2, and the PHM scoring function, and compared
+with a single-branch LSTM baseline under the same conditions.
+
+
+
+2. Introduction
+===============
+
+
+2.1 Background and Motivation
+-----------------------------
+
+Aircraft engines work under very high temperature, pressure, and speed for thousands of
+flight hours. If an engine fails, the result can be dangerous and very costly. So airlines
+must plan engine maintenance carefully.
+
+Two older ways of maintenance are common. In scheduled maintenance, an engine is serviced
+after a fixed number of hours or flights, even if it is still healthy. This wastes money and
+engine life. In reactive maintenance, an engine is repaired only after something breaks.
+This risks sudden failures, including failures in flight.
+
+Predictive maintenance is a better way. It uses sensor data to estimate the health of the
+engine and to predict its Remaining Useful Life (RUL). RUL is the number of flight cycles
+that the engine can still run safely before it needs maintenance. With a good RUL estimate,
+maintenance can be done at the right time: not too early and not too late.
+
+A Digital Twin is a virtual copy of a machine. It is updated all the time with sensor data,
+so it shows the current health of the machine. It can also be used to test "what if"
+situations without touching the real machine.
+
+Many digital twin systems send all sensors into one single model. But an engine has
+different kinds of sensors: temperature, pressure, and speed sensors. They behave
+differently as the engine wears out. One model that mixes them together can miss useful
+patterns. This is the main reason for using a Multibranch LSTM: each group of sensors gets
+its own branch, and the results are combined later.
+
+
+2.2 Research Objectives and Scope
+---------------------------------
+
+The objectives of this project are:
+
+  1. Predict the RUL of aero-engines from sensor data using a Multibranch LSTM with
+     attention fusion and XGBoost.
+  2. Group the sensors of NASA C-MAPSS FD001 into branches by physical meaning, and study
+     how each group changes as the engine wears out.
+  3. Build a lightweight Digital Twin that tracks the health of each engine cycle by cycle
+     and supports replay and what-if simulation.
+  4. Add an AI agent that turns the predicted RUL into alerts, maintenance tickets, and
+     recommendations.
+  5. Show the results on a dashboard that does not need Unity or a dedicated GPU.
+  6. Evaluate the system with RMSE, MAE, R2, and the PHM score, and compare it with a
+     single-branch LSTM baseline.
+
+Scope. The project uses the FD001 subset of the NASA C-MAPSS dataset. The data is simulated,
+and it is replayed cycle by cycle to behave like a live sensor stream. The following are
+outside the scope of this work: real flight data, physics-based engine models, physical
+sensor hardware, Unity 3D visualization, and the subsets FD002 to FD004 (these are listed as
+future work).
+
+
+2.3 Organization of the Report
+------------------------------
+
+  - Section 3 reviews the related research and identifies the gaps.
+  - Section 4 states the problem and explains the existing system and its limitations.
+  - Section 5 presents the proposed solution, the dataset, and the expected advantages.
+  - Section 6 describes the methodology: preprocessing, the model, the formulas, training,
+    and evaluation metrics.
+  - Section 7 describes the system architecture layer by layer.
+  - Section 8 presents the experimental setup, the dataset analysis, the test scenarios, and
+    the tables for the results.
+  - Section 9 gives the conclusion and future work, and Section 10 lists the references.
+  - The appendices contain the worked numerical example with real values, the sensor table,
+    the pseudo-code, and the test scenario inputs.
+
+
+
+3. Literature Survey
+====================
+
+Table 3.1 summarizes the studies reviewed in this project. They cover digital twin-based RUL
+prediction with multibranch and Transformer-based models, and the benchmark dataset used in
+this work.
+
+Table 3.1: Summary of the reviewed literature
++--------------+-----------------+--------------------+--------------------+--------------------+
+| Author /     | Dataset         | Methodology        | Key findings       | Limitations        |
+| Year         |                 |                    |                    |                    |
++==============+=================+====================+====================+====================+
+| [1] Wan et   | N-CMAPSS DS01   | Four-layer digital | R2 = 0.9376 and    | No autonomous      |
+| al. (2026)   | subset (single  | twin; multibranch  | RMSE = 5.76        | action; needs GPU  |
+|              | fan             | LSTM with          | cycles; better     | and Unity;         |
+|              | degradation,    | attention fusion;  | than single-branch | idealized          |
+|              | stable          | Unity 3D           | LSTM (R2 = 0.7306) | conditions; one    |
+|              | conditions)     | visualization      | and Transformer    | train-test split   |
+|              |                 |                    | (R2 = 0.7810)      |                    |
++--------------+-----------------+--------------------+--------------------+--------------------+
+| [2] Xiao et  | Real flight     | Engineformer:      | RMSE 4.142 on      | Complex to build;  |
+| al.          | data of four    | Transformer        | DS02, 3.708 after  | RUL tested on      |
+|              | civil turbofan  | encoder-decoder    | optimization; EGT  | simulated N-CMAPSS |
+|              | engines (EGT);  | with cross-        | errors 0.48%-1.88% | data only          |
+|              | N-CMAPSS DS02   | attention between  |                    |                    |
+|              | (RUL)           | compression and    |                    |                    |
+|              |                 | expansion stages   |                    |                    |
++--------------+-----------------+--------------------+--------------------+--------------------+
+| [3] Saxena   | NASA C-MAPSS    | Damage-propagation | Standard benchmark | Simulated data     |
+| et al.       | (FD001-FD004)   | modelling to       | for aero-engine    | only; limited      |
+| (2008)       |                 | create run-to-     | RUL research       | number of fault    |
+|              |                 | failure simulation |                    | modes              |
+|              |                 | data for turbofan  |                    |                    |
+|              |                 | engines            |                    |                    |
++--------------+-----------------+--------------------+--------------------+--------------------+
+
+Note: The values in [1] and [2] were obtained on N-CMAPSS, a different and larger dataset.
+      They cannot be compared directly with results on C-MAPSS FD001.
+
+
+3.1 Existing Predictive Maintenance Techniques
+----------------------------------------------
+
+Earlier maintenance practice relied on fixed schedules and simple threshold checks. An alarm
+is raised when one sensor value, such as a temperature, crosses a fixed limit. This works
+for simple faults. But slow wear that depends on many sensors at the same time is hard to
+catch with fixed limits, and the result is often over-maintenance or under-maintenance, as
+discussed in [1].
+
+Classical machine learning methods, such as support vector machines and random forests,
+improved the results. However, they have limits when the data is a long time series with
+nonlinear trends, as also discussed in [1]. The research field that studies how to predict
+failures and manage maintenance is called Prognostics and Health Management (PHM). The
+dataset used in this project [3] was created for this field.
+
+
+3.2 Deep Learning-Based RUL Prediction
+--------------------------------------
+
+Deep learning models learn degradation patterns directly from sensor sequences.
+Convolutional networks find local patterns, LSTM networks handle long time series, and
+attention and Transformer models learn which sensors or time steps matter most [1], [2].
+
+Study [1] proposes a multibranch LSTM that splits the sensors into groups by physical
+meaning. On N-CMAPSS DS01 it reports R2 = 0.9376, compared with 0.7306 for a single-branch
+LSTM and 0.7810 for a Transformer. Study [2] proposes Engineformer, a Transformer that adds
+knowledge of the engine structure (compression and expansion stages), and reports an RMSE of
+4.142 on DS02, which falls to 3.708 after optimization. The main lesson for this project is
+that treating sensor groups separately helps, and that this idea can be built with LSTM
+networks, which are simpler to implement than a custom Transformer.
+
+
+3.3 Attention Mechanisms and Ensemble Learning
+----------------------------------------------
+
+Attention is a way for a model to decide how much each input should count. Study [1] uses
+attention to weigh the sensor branches, and study [2] uses cross-attention between two parts
+of the engine model. The attention weights can also be shown to users, which makes the model
+easier to explain.
+
+Ensemble learning combines many simple models. XGBoost builds many small decision trees one
+after the other, and each new tree corrects the errors of the earlier trees. It works well
+with tables of numbers and it reports which input features matter most. This project
+combines both ideas: attention inside the neural network, and XGBoost for the final RUL
+value.
+
+
+3.4 Digital Twin and Agentic AI Applications
+--------------------------------------------
+
+A digital twin keeps a virtual copy of an asset updated with real data. Study [1] proposes a
+four-layer framework (physical, data, model, and application layers) with a Unity 3D
+display, and states that it supports decision-making but not autonomous action. Study [2]
+builds digital-twin models of engine performance, for exhaust gas temperature and RUL.
+
+Agentic AI means an AI system that can reason about a situation and call tools (functions)
+to act, for example to create a maintenance ticket. None of the reviewed studies [1]-[3]
+uses an agent to act on RUL predictions. This project adds a small and controlled agent that
+can only use a fixed set of tools, and every action is logged.
+
+
+3.5 Research Gaps and Motivation
+--------------------------------
+
+The review shows the following gaps:
+
+  1. Many digital twin solutions use single-branch models and mix sensors of different
+     kinds.
+  2. The multibranch solution in [1] needs a GPU and a Unity 3D setup, which is expensive
+     and hard to reproduce.
+  3. The existing solutions stop at decision support. A person must read the screen and act.
+  4. Evaluation in [1] uses one idealized subset and one train-test split.
+  5. The attention weights show which branch matters, but not which sensor features matter.
+  6. The RUL is given as a single number without any sign of uncertainty.
+
+Table 3.2: Research gaps and how this project responds
++------------------------------------+----------------------------------------------------------+
+| Gap                                | Response in this project                                 |
++====================================+==========================================================+
+| Single-branch models               | Four sensor branches, each with its own LSTM             |
++------------------------------------+----------------------------------------------------------+
+| Heavy visualization (GPU, Unity)   | Lightweight dashboard with a colour-coded 2D engine      |
+|                                    | diagram                                                  |
++------------------------------------+----------------------------------------------------------+
+| No action on predictions           | AI agent with fixed tools: log, report, ticket, alert    |
++------------------------------------+----------------------------------------------------------+
+| Idealized evaluation               | Standard C-MAPSS test set with true RUL, a baseline      |
+|                                    | model, and test scenarios with invalid data              |
++------------------------------------+----------------------------------------------------------+
+| Limited explanation                | Attention weights per branch plus XGBoost feature        |
+|                                    | importance                                               |
++------------------------------------+----------------------------------------------------------+
+| Single-number output               | Health status (Healthy, Caution, Critical) shown with    |
+|                                    | the RUL; uncertainty listed as future work               |
++------------------------------------+----------------------------------------------------------+
+
+
+
+4. Problem Statement and Existing System
+========================================
+
+
+4.1 Problem Definition
+----------------------
+
+Aircraft engines work under extreme temperature, pressure, and rotational stress, and their
+failure has serious safety and cost effects. Current maintenance is either schedule-based,
+which services healthy engines without need, or reactive, which risks unexpected failures.
+
+Even where data-driven predictive maintenance is used, many Digital Twin solutions process
+all sensor channels together in single-branch sequential models, although temperature,
+pressure, and speed sensors behave very differently. The multibranch solutions in the
+literature depend on heavy Unity 3D visualization that needs GPU-class hardware, and they do
+not act on their own predictions.
+
+Therefore, this project addresses the following problem:
+
+    "How can the Remaining Useful Life of an aero-engine be predicted accurately from
+    multichannel sensor data by modeling different sensor groups separately, and how can
+    this prediction be used within a lightweight Digital Twin to support continuous health
+    monitoring, anomaly detection, and maintenance planning?"
+
+To address this problem, the project proposes a Multibranch LSTM with attention fusion and
+XGBoost for RUL prediction, a lightweight Digital Twin that tracks engine health, and an
+alert and maintenance-recommendation module. Everything is evaluated on the NASA C-MAPSS
+dataset.
+
+
+4.2 Existing System Workflow
+----------------------------
+
+Conventional aero-engine maintenance follows a fixed schedule, or is done only after a
+failure. Data-driven predictive maintenance improves on this by estimating the RUL of an
+engine from its sensor data, and Digital Twin-based solutions keep a virtual copy of the
+engine updated with this information.
+
+The existing solution studied in this project (Wan et al., 2026 [1]) works as follows.
+Sensor data from the N-CMAPSS dataset, a large and complex aero-engine dataset, is divided
+into groups by sensor type. A multibranch LSTM learns the degradation pattern of each group.
+An attention mechanism gives an importance weight to each branch, and the fused information
+is used to estimate the RUL. A four-layer Digital Twin (physical, data, model, and
+application layers) is updated continuously with engine data, and the results are shown with
+a Unity-based 3D picture of the engine.
+
+    +----------------------------------------------------------+
+    |        N-CMAPSS dataset (aero-engine sensor data)        |
+    +----------------------------------------------------------+
+                                  |
+                                  v
+    +----------------------------------------------------------+
+    |         Multibranch LSTM (split by sensor type)          |
+    +----------------------------------------------------------+
+                                  |
+                                  v
+    +----------------------------------------------------------+
+    |          Attention fusion (weighs each branch)           |
+    +----------------------------------------------------------+
+                                  |
+                                  v
+    +----------------------------------------------------------+
+    |         RUL estimate (predicted remaining life)          |
+    +----------------------------------------------------------+
+                                  |
+                                  v
+    +----------------------------------------------------------+
+    |      4-layer digital twin (synced with engine data)      |
+    +----------------------------------------------------------+
+                                  |
+                                  v
+    +----------------------------------------------------------+
+    |      Unity 3D visualization (needs heavy GPU setup)      |
+    +----------------------------------------------------------+
+
+    Figure 4.1: Workflow of the existing solution [1]. (Insert the "Existing solution"
+    diagram from the Review-2 presentation here if a picture is needed.)
+
+This approach improves accuracy over single-branch models. But it is made mainly for
+monitoring and decision support, and its visualization layer needs a powerful GPU, which
+makes it costly and hard to deploy.
+
+
+4.3 Limitations of Existing Approaches
+--------------------------------------
+
+  1. Single-branch models in earlier solutions: all sensor channels go through one
+     sequential model, which does not capture the different time behaviour of temperature,
+     pressure, and speed sensors.
+  2. Heavy visualization requirement: the Unity 3D display needs a powerful GPU, C#
+     development, and a detailed 3D engine model, so it is expensive and hard to reproduce
+     or deploy.
+  3. No autonomous action: the reference framework supports decision-making but not
+     autonomous actuation. A person must read the display and decide what to do.
+  4. Idealized evaluation: the reference study uses the DS01 subset (one fan-degradation
+     mode under stable conditions) with one train-test split (three engines for training and
+     one for testing).
+  5. Limited interpretability: attention shows which sensor branch is important, but not
+     which individual sensor features influence the final RUL.
+  6. Single-value output: the RUL is given as one number, with no sign of its uncertainty.
+  7. Dataset complexity: N-CMAPSS is large and complex, which makes results harder to
+     reproduce and compare within a limited project time.
+
+These limitations show the need for a lightweight and explainable system that predicts RUL
+from sensor groups separately, tracks engine health with a Digital Twin that needs no
+special hardware, and turns predictions into alerts and maintenance recommendations.
+
+
+
+5. Proposed Solution
+====================
+
+
+5.1 Overview of the Proposed System
+-----------------------------------
+
+The proposed system predicts the Remaining Useful Life of an aero-engine from its sensor
+readings and uses the prediction for continuous health monitoring, anomaly alerts, and
+maintenance planning. Unlike the existing solution, it uses the standard C-MAPSS dataset,
+which is smaller, widely used, and easy to compare with other work. It also replaces the
+Unity 3D visualization with a lightweight dashboard that needs no powerful GPU.
+
+A window of 30 cycles of 15 informative sensors is divided into temperature, pressure,
+speed, and other branches. Each branch is processed by its own LSTM, an attention layer
+combines the branch outputs, and an XGBoost model predicts the RUL. Using XGBoost for the
+last step, instead of a neural-network output layer, also helps to find which sensor
+features influence the prediction.
+
+    +--------------------------------------------------+
+    |   Input window: 30 cycles x 15 useful sensors    |
+    +--------------------------------------------------+
+    
+       split into four branches
+    
+     +-----------+  +-----------+  +-----------+  +-----------+
+     | Temp LSTM |  | Press LSTM|  | Speed LSTM|  | Other LSTM|
+     | T24,T30,  |  | P15,P30,  |  | Nf,Nc,NRf,|  | phi,BPR,  |
+     | T50       |  | Ps30      |  | NRc       |  | htBleed,  |
+     |           |  |           |  |           |  | W31,W32   |
+     +-----+-----+  +-----+-----+  +-----+-----+  +-----+-----+
+           +--------------+-------+------+--------------+
+                          v
+    +--------------------------------------------------+
+    |      Attention fusion (weighs each branch)       |
+    +--------------------------------------------------+
+                              |
+                              v
+    +--------------------------------------------------+
+    |          XGBoost (predicts RUL number)           |
+    +--------------------------------------------------+
+                              |
+                              v
+    +--------------------------------------------------+
+    |      Output: predicted RUL, e.g. 87 cycles       |
+    +--------------------------------------------------+
+
+    Figure 5.1: Proposed solution from input to output.
+
+
+5.2 Key Components and Technical Contributions
+----------------------------------------------
+
+The proposed system has the following components:
+
+  1. Data processing: removes constant sensors, scales the sensor values, handles outliers,
+     and creates 30-cycle windows.
+  2. Sensor grouping: splits the 15 informative sensors into four branches (temperature,
+     pressure, rotational speed, and other sensors) by physical meaning.
+  3. Multibranch LSTM with attention fusion: one LSTM per branch learns the degradation
+     pattern of its sensor group, and attention gives a weight to each branch.
+  4. RUL prediction with XGBoost: predicts the RUL in cycles from the fused vector and
+     simple window statistics.
+  5. Lightweight Digital Twin: keeps the health state of each engine up to date cycle by
+     cycle, supports replay and what-if simulation, and needs neither Unity nor a powerful
+     GPU.
+  6. Alerts and maintenance decisions (agentic AI): an AI agent reads the RUL and health
+     status, reasons about urgency, and produces alerts, tickets, and recommendations with a
+     fixed set of tools.
+  7. Dashboard: shows the health status, predicted RUL, trends, a colour-coded engine
+     diagram, and the log of agent actions.
+
+The technical contributions of the project are:
+
+  1. An implementation of a sensor-group (multibranch) LSTM with attention for the C-MAPSS
+     FD001 dataset, adapted from the idea in [1] and made lighter to run on an ordinary
+     laptop.
+  2. A two-stage prediction design: a neural network learns a fused representation, and
+     XGBoost makes the final RUL prediction using the fused vector and window statistics.
+  3. A lightweight, dashboard-based Digital Twin that does not need Unity or a GPU.
+  4. A controlled agent layer that turns the predicted RUL into actions through fixed tools,
+     with full logging.
+  5. An input validation step that rejects incomplete or corrupted data instead of producing
+     a wrong prediction.
+  6. An evaluation plan with a single-branch baseline, an ablation study, and test scenarios
+     built from real engines.
+
+Note: The project adapts and combines published ideas. It does not claim to invent a new
+      learning algorithm.
+
+
+5.3 Dataset and Sensor Parameters
+---------------------------------
+
+The system uses the NASA C-MAPSS (Commercial Modular Aero-Propulsion System Simulation)
+dataset created by Saxena et al. [3]. It contains simulated run-to-failure data of turbofan
+engines in four subsets, FD001 to FD004 (Table 5.1). Each subset has a training file
+(engines run until failure), a test file (engine records cut off before failure), and an RUL
+file (the true remaining life of each test engine).
+
+Table 5.1: Overview of the C-MAPSS subsets
++---------+-------------+------------------+----------+----------+-----------+-----------+
+| Subset  | Operating   | Fault modes      | Train    | Test     | Train     | Test rows |
+|         | conditions  |                  | engines  | engines  | rows      |           |
++=========+=============+==================+==========+==========+===========+===========+
+| FD001   | 1 (sea      | 1 (HPC           | 100      | 100      | 20,631    | 13,096    |
+|         | level)      | degradation)     |          |          |           |           |
++---------+-------------+------------------+----------+----------+-----------+-----------+
+| FD002   | 6           | 1 (HPC           | 260      | 259      | 53,759    | 33,991    |
+|         |             | degradation)     |          |          |           |           |
++---------+-------------+------------------+----------+----------+-----------+-----------+
+| FD003   | 1 (sea      | 2 (HPC and fan)  | 100      | 100      | 24,720    | 16,596    |
+|         | level)      |                  |          |          |           |           |
++---------+-------------+------------------+----------+----------+-----------+-----------+
+| FD004   | 6           | 2 (HPC and fan)  | 249      | 248      | 61,249    | 41,214    |
++---------+-------------+------------------+----------+----------+-----------+-----------+
+
+This project uses FD001. It has one operating condition (sea level) and one fault mode
+(High-Pressure Compressor degradation), so sensor changes can be linked to engine wear and
+not to changes in flight conditions. The training file has 20,631 rows from 100 engines. The
+engine lives range from 128 to 362 cycles (average about 206). The test file has 13,096 rows
+from 100 engines, recorded for 31 to 303 cycles. Both files were checked: they have no
+missing values and no duplicate rows.
+
+Table 5.2: Columns of the data files
++----------+----------------------------+------------------------------------------------------+
+| Column   | Name                       | Meaning                                              |
++==========+============================+======================================================+
+| 1        | Unit number                | Which engine the row belongs to (1 to 100)           |
++----------+----------------------------+------------------------------------------------------+
+| 2        | Cycle                      | The time step (flight cycle) of the reading          |
++----------+----------------------------+------------------------------------------------------+
+| 3-5      | Operational settings 1-3   | Altitude, Mach number, and throttle angle settings   |
++----------+----------------------------+------------------------------------------------------+
+| 6-26     | Sensors 1-21               | Temperature, pressure, speed, and flow measurements  |
+|          |                            | (see Appendix B)                                     |
++----------+----------------------------+------------------------------------------------------+
+
+Six of the 21 sensors never change in FD001, so they carry no information and are removed:
+S1 (T2, fan inlet temperature), S5 (P2, fan inlet pressure), S10 (epr, engine pressure
+ratio), S16 (farB, burner fuel-air ratio), S18 (Nf_dmd, demanded fan speed), and S19
+(PCNfR_dmd, demanded corrected fan speed). The remaining 15 sensors are grouped into four
+branches by what they measure (Table 5.3).
+
+Table 5.3: Sensor groups (branches) used in the Multibranch LSTM
++------------------+----------------------------------------------------------------+--------+
+| Branch           | Sensors (symbol: meaning)                                      | Count  |
++==================+================================================================+========+
+| Temperature      | T24: LPC outlet temperature; T30: HPC outlet temperature; T50: | 3      |
+|                  | LPT outlet temperature                                         |        |
++------------------+----------------------------------------------------------------+--------+
+| Pressure         | P15: bypass-duct pressure; P30: HPC outlet pressure; Ps30:     | 3      |
+|                  | static pressure at HPC outlet                                  |        |
++------------------+----------------------------------------------------------------+--------+
+| Rotational speed | Nf: physical fan speed; Nc: physical core speed; NRf:          | 4      |
+|                  | corrected fan speed; NRc: corrected core speed                 |        |
++------------------+----------------------------------------------------------------+--------+
+| Other            | phi: ratio of fuel flow to Ps30; BPR: bypass ratio; htBleed:   | 5      |
+|                  | bleed enthalpy; W31: HPT coolant bleed; W32: LPT coolant bleed |        |
++------------------+----------------------------------------------------------------+--------+
+| Total            |                                                                | 15     |
++------------------+----------------------------------------------------------------+--------+
+
+LPC, HPC, HPT, and LPT mean low-pressure compressor, high-pressure compressor, high-pressure
+turbine, and low-pressure turbine. The three operational settings are essentially constant
+under the single operating condition of FD001. They become important only for the subsets
+with several operating conditions (FD002 and FD004).
+
+Note: The sensor P15 takes only two values (21.60 and 21.61) in the training data, so it
+      carries very little information. It is kept because it is one of the 15 selected
+      sensors. The ablation study in Section 8.6 can show whether removing it changes the
+      results.
+
+Real flight data is not available, so the dataset is replayed cycle by cycle to behave like
+a live sensor stream. This is a simulated replay of historical data. It is not a connection
+to a real aircraft.
+
+
+5.4 Expected Advantages
+-----------------------
+
+  1. Better handling of different sensor types: each sensor group is modeled separately
+     before the groups are combined.
+  2. Improved interpretability: attention weights show which branch drives a prediction, and
+     XGBoost feature importance shows which sensor features matter.
+  3. Lightweight deployment: no Unity and no dedicated GPU are needed. The system runs on an
+     ordinary laptop.
+  4. Reproducible evaluation: it uses a standard public benchmark with a fixed test set and
+     true RUL values.
+  5. Continuous monitoring and early warning: the Digital Twin tracks health cycle by cycle
+     and flags problems before failure.
+  6. Actionable output: the system produces alerts, tickets, and recommendations, not only a
+     number.
+  7. Extensibility: the same structure can be extended to FD002-FD004 and to failure-mode
+     classification.
+
+These are the intended benefits. Their real effect will be measured in the experiments
+(Section 8). The project does not assume that it is better than the reference work; it aims
+to find strengths, limits, and possible improvements from the results.
+
+
+
+6. Methodology
+==============
+
+The methodology has seven parts: understanding and preparing the data, building the input
+windows, designing the multibranch LSTM, combining the branches with attention, predicting
+the RUL with XGBoost, building the Digital Twin and decision layer, and training and
+evaluating the system. The formulas used in each part are given below. Appendix A repeats
+all steps with real numbers from Engine 1.
+
+
+6.1 Data Understanding and Preprocessing
+----------------------------------------
+
+  1. Load the data. Read train_FD001.txt, test_FD001.txt, and RUL_FD001.txt. The files are
+     plain text with values separated by spaces. Each row has 26 columns: unit number, cycle
+     number, three operational settings, and 21 sensors.
+  2. Check the data quality. Both files were checked: missing values = 0, duplicate rows =
+     0.
+  3. Remove the constant sensors S1, S5, S10, S16, S18, and S19. Fifteen sensors remain.
+  4. Create the RUL label of every training row (formulas below).
+  5. Normalize every sensor with min-max scaling (formula below).
+  6. Find unusual readings with an Isolation Forest (formula below).
+  7. Cut the data of each engine into windows of 30 cycles (Section 6.2).
+
+RUL label. For a training engine, the last recorded cycle C_max is the failure cycle. For a
+row at cycle c:
+
+      RUL_raw = C_max - c
+      RUL     = min(RUL_raw, 125)
+
+The cap of 125 cycles is commonly used with C-MAPSS. When an engine is far from failure, its
+sensors show almost no wear, so the exact size of a large RUL cannot be learned from them.
+The cap tells the model to treat all very healthy windows as "at least 125 cycles" and to
+focus on the degradation phase. In FD001, about 39% of the training rows have a raw RUL of
+125 or more and receive the label 125. For the test engines, the true RUL from RUL_FD001.txt
+is used for evaluation.
+
+Min-max normalization. The sensors have very different sizes (T30 is about 1590, P30 about
+554, BPR about 8.4). Each value is rescaled to the range 0 to 1:
+
+      x_norm = (x - x_min) / (x_max - x_min)
+
+x_min and x_max are the smallest and largest values of that sensor in the training file.
+They are calculated once on the training data and used unchanged for validation and test
+data. This prevents information from the test engines leaking into training. A test value
+can fall slightly outside 0 to 1, which is acceptable.
+
+Isolation Forest. This method finds unusual points by random splitting. A point that is very
+different from the others is separated after only a few splits. The anomaly score of a point
+x is:
+
+      s(x, n) = 2 ^ ( - E[h(x)] / c(n) )
+      h(x)  = number of splits needed to isolate x
+      c(n)  = average path length for n points
+      s close to 1 = likely outlier;  s well below 0.5 = normal
+
+Windows that contain a flagged reading are left out of training. The same detector is used
+in the system to flag abnormal readings in new data (Section 7.2). The number of flagged
+rows will be reported in Section 8.3.
+
+
+6.2 Feature Selection and Sequence Generation
+---------------------------------------------
+
+Feature selection. The 15 sensors that change during the life of the engine are used as
+features (Table 5.3). The six constant sensors carry no information. The three operational
+settings are essentially constant in FD001 and are not used.
+
+Sliding window. A single row cannot show a trend. So the model reads a window of T = 30
+consecutive cycles. For an engine with x_c as the vector of 15 sensor values at cycle c, the
+window that ends at cycle c is:
+
+      W_c = [ x_(c-29), x_(c-28), ..., x_c ]        (size 30 x 15 = 450 values)
+      label of the window:  y_c = RUL at cycle c
+
+An engine with C_max cycles gives C_max - 29 windows (the window moves one cycle at a time).
+For the training file this gives 20,631 - 100 x 29 = 17,731 windows.
+
+Branch split. The 15 columns of every window are split into four groups: temperature (30 x
+3), pressure (30 x 3), rotational speed (30 x 4), and other sensors (30 x 5). Each group
+goes to its own LSTM.
+
+Window statistics. For XGBoost, three simple numbers are calculated for each sensor s in the
+window: the last value, the mean, and the slope of a straight line fitted to the 30 values:
+
+      last_s  = x_(c,s)
+      mean_s  = (1/30) * sum over t of x_(t,s)
+      slope_s = sum[(t - t_mean) * (x_(t,s) - mean_s)] / sum[(t - t_mean)^2]
+
+This gives 3 x 15 = 45 extra numbers per window. The slope shows whether a sensor is rising
+or falling.
+
+Data split. Validation data is taken by engine, not by window (for example, 80 engines for
+training and 20 for validation), so windows of the same engine never appear in both sets.
+For the test set, the last 30 cycles of each of the 100 test engines are used. Every test
+engine has at least 31 recorded cycles, so a full window is always available.
+
+
+6.3 Multibranch LSTM Model Development
+--------------------------------------
+
+Each branch has the same layers: input window (30 x number of sensors in the branch), an
+LSTM layer with 64 units, layer normalization, and dropout (rate 0.2). The output of each
+branch is the hidden state at the last cycle, a vector h_k of 64 numbers. The four LSTMs
+have separate weights, so each one learns the pattern of its own sensor group.
+
+An LSTM cell keeps a long-term memory C (the cell state) and a short-term output h (the
+hidden state). At each cycle t it receives the sensor vector x_t and the previous states
+h_(t-1) and C_(t-1). It has three gates:
+
+      f_t  = sigma( W_f . [h_(t-1), x_t] + b_f )          (forget gate)
+      i_t  = sigma( W_i . [h_(t-1), x_t] + b_i )          (input gate)
+      C~_t = tanh ( W_C . [h_(t-1), x_t] + b_C )          (candidate memory)
+      C_t  = f_t * C_(t-1) + i_t * C~_t                   (memory update)
+      o_t  = sigma( W_o . [h_(t-1), x_t] + b_o )          (output gate)
+      h_t  = o_t * tanh( C_t )                            (hidden state)
+
+  - Forget gate f_t: a number between 0 and 1 for each memory value. 0 means forget it, 1
+    means keep it.
+  - Input gate i_t and candidate C~_t: C~_t is the new information, and i_t says how much of
+    it to store.
+  - Memory update C_t: the old memory (reduced by f_t) plus the new information (scaled by
+    i_t). The sign * means multiplying value by value.
+  - Output gate o_t and hidden state h_t: decide how much of the memory is shown as the
+    output of this cycle.
+
+      sigma(z) = 1 / (1 + e^(-z))                  gives a number between 0 and 1
+      tanh(z)  = (e^z - e^(-z)) / (e^z + e^(-z))   gives a number between -1 and 1
+
+W and b are the weights and biases that the network learns during training. The same
+calculation is repeated for all 30 cycles. The hidden state after cycle 30 is the summary
+vector of the branch.
+
+The number of trainable values of an LSTM layer with d inputs and 64 units is 4 x 64 x (d +
+64 + 1).
+
+Table 6.1: Size of the LSTM layers (Keras counting)
++--------------------------+--------------+------------------------------------------+
+| Branch                   | Inputs d     | Parameters = 4 x 64 x (d + 65)           |
++==========================+==============+==========================================+
+| Temperature              | 3            | 17,408                                   |
++--------------------------+--------------+------------------------------------------+
+| Pressure                 | 3            | 17,408                                   |
++--------------------------+--------------+------------------------------------------+
+| Speed                    | 4            | 17,664                                   |
++--------------------------+--------------+------------------------------------------+
+| Other                    | 5            | 17,920                                   |
++--------------------------+--------------+------------------------------------------+
+| Total (LSTM layers)      |              | 70,400                                   |
++--------------------------+--------------+------------------------------------------+
+
+The starting settings follow the reference study [1] and will be tuned by experiments.
+
+
+6.4 Attention-Based Feature Fusion
+----------------------------------
+
+The four branch vectors h_1 to h_4 (each with 64 numbers) are combined into one vector.
+Attention first gives each branch a score, then turns the scores into weights, then blends
+the vectors:
+
+      e_k     = w . h_k + b                                  (score of branch k; w is learned)
+      alpha_k = exp(e_k) / [exp(e_1) + exp(e_2) + exp(e_3) + exp(e_4)]    (softmax)
+      z       = alpha_1*h_1 + alpha_2*h_2 + alpha_3*h_3 + alpha_4*h_4     (fused vector)
+
+Softmax makes every weight positive and makes the four weights add up to 1. A larger weight
+means that the branch counts more. The fused vector z has 64 numbers and holds the
+information of the whole 30 x 15 window. A more general score is e_k = v . tanh(W_a h_k +
+b_a), which adds one small layer; the idea is the same.
+
+The four weights are saved with every prediction. They show which sensor group is most
+informative for the window, and the dashboard uses them to highlight an engine component.
+They are a statistical hint. They do not prove the physical cause of the wear. FD001 has
+only one fault mode (HPC degradation), so every engine in the dataset fails for the same
+reason.
+
+
+6.5 XGBoost-Based RUL Prediction
+--------------------------------
+
+XGBoost is a model made of many small decision trees. It starts from a base value and adds
+the small corrections of K trees, one after the other:
+
+      y_hat = F_0 + eta * [ f_1(x) + f_2(x) + ... + f_K(x) ]
+
+Here x is the input vector of the window (the fused vector z of 64 numbers plus the 45
+window statistics, so 109 numbers), F_0 is the base value (the average label of the training
+windows; with the cap of 125 it is 80.64 for the 17,731 FD001 training windows), eta is the
+learning rate (for example 0.1), f_k(x) is the output of tree k, and K = 50 trees at the
+start.
+
+How the trees learn. Each new tree is trained to fix the errors that the earlier trees left.
+With the squared-error loss l = 1/2 (y - y_hat)^2, every training window gets a gradient g
+and a second derivative h:
+
+      g_i = y_hat_i - y_i          h_i = 1
+
+A tree sends the windows to leaves. For a leaf j that holds a group of windows, the best
+output value (leaf weight) is:
+
+      w_j = - G_j / (H_j + lambda)
+      where  G_j = sum of g_i in the leaf,   H_j = sum of h_i in the leaf
+
+lambda is a small penalty that keeps the weights from growing too large. A split of a node
+into a left and a right part is accepted when it gives a positive gain:
+
+      Gain = 1/2 * [ G_L^2/(H_L+lambda) + G_R^2/(H_R+lambda)
+                     - (G_L+G_R)^2/(H_L+H_R+lambda) ] - gamma
+
+The training objective is the total loss plus a penalty for tree size: Obj = sum of l(y_i,
+y_hat_i) + sum over trees of [gamma*T + 1/2*lambda*sum(w_j^2)], where T is the number of
+leaves of a tree. The final prediction is clipped to the range 0 to 125. XGBoost also
+reports the importance of each input feature, which shows which sensor statistics (for
+example the slope of T50) drive the prediction.
+
+Two-stage design. In stage 1, the multibranch LSTM with attention is trained with a
+temporary output layer, so that the fused vector z becomes a good summary of the engine
+condition. In stage 2, z and the window statistics are given to XGBoost.
+
+
+6.6 Digital Twin and Agentic AI-Based Decision Support
+------------------------------------------------------
+
+Digital Twin. The Digital Twin is a data-driven virtual copy of each engine. After every new
+cycle it stores: the engine number, the current cycle, the predicted RUL, the health status,
+the four attention weights, the anomaly flag, and the drift of the key sensors from their
+healthy average. The drift of a sensor is:
+
+      drift_s (%) = (x_s - b_s) / b_s * 100
+      x_s = current value of sensor s;  b_s = its average in the healthy period (Table 8.4)
+
+The twin supports two kinds of simulation. Replay simulation plays the recorded engine
+history cycle by cycle as if it were live. What-if simulation runs the trained model on
+modified sensor windows to estimate how the RUL and the status would change. What-if results
+are model estimates. They are not calculated from physical engine equations.
+
+Health status. The predicted RUL is turned into a status with thresholds that the project
+defines (Table 6.2). They are not part of the dataset. They are chosen to give enough lead
+time for maintenance planning. The reference study [1] also uses 20 cycles as its alarm
+level.
+
+Table 6.2: Health status thresholds
++------------+------------------------+------------------------------------------------------+
+| Status     | Predicted RUL          | Meaning                                              |
++============+========================+======================================================+
+| Healthy    | More than 50 cycles    | Normal operation; the status is only logged          |
++------------+------------------------+------------------------------------------------------+
+| Caution    | 20 to 50 cycles        | Wear has started; a report is made and an inspection |
+|            |                        | is planned                                           |
++------------+------------------------+------------------------------------------------------+
+| Critical   | Less than 20 cycles    | Failure is near; a ticket is created and an alert is |
+|            |                        | sent                                                 |
++------------+------------------------+------------------------------------------------------+
+
+Agentic AI. The agent is an LLM-based component. It reads the predicted RUL, the status, the
+attention weights, and the anomaly flag, reasons about how urgent the case is, and calls
+tools (functions) to act. It can use only the tools in Table 6.3, and every decision and
+result is logged.
+
+Table 6.3: Tools available to the AI agent
++----------------------------+------------------------------------+--------------------------+
+| Tool                       | Function                           | Used when                |
++============================+====================================+==========================+
+| log_health_status          | Saves the latest status and RUL    | Every cycle (the only    |
+|                            |                                    | action for Healthy       |
+|                            |                                    | engines)                 |
++----------------------------+------------------------------------+--------------------------+
+| generate_report            | Writes a plain-language            | Caution or Critical, or  |
+|                            | explanation and the advised        | a flagged input fault    |
+|                            | maintenance                        |                          |
++----------------------------+------------------------------------+--------------------------+
+| create_maintenance_ticket  | Creates a request with engine      | Critical                 |
+|                            | number, urgency, and reason        |                          |
++----------------------------+------------------------------------+--------------------------+
+| send_alert                 | Informs the maintenance engineer   | Critical                 |
+|                            | (email, SMS, or app)               |                          |
++----------------------------+------------------------------------+--------------------------+
+
+
+6.7 Model Training and Performance Evaluation Metrics
+-----------------------------------------------------
+
+Stage 1: train the network. All training windows are passed through the four branches, the
+attention layer, and a temporary output layer y_hat = v . z + c. The error is measured with
+the mean squared error (MSE):
+
+      L = (1/N) * sum over i of ( y_hat_i - y_i )^2
+
+The weights are updated with the Adam optimizer. For a weight theta with gradient g_t at
+step t:
+
+      m_t = beta1*m_(t-1) + (1 - beta1)*g_t              (average of recent gradients)
+      v_t = beta2*v_(t-1) + (1 - beta2)*g_t^2            (average of recent squared gradients)
+      theta = theta - alpha * m_t_hat / ( sqrt(v_t_hat) + epsilon )
+
+alpha is the learning rate (start 0.001), and m_t_hat and v_t_hat are the bias-corrected
+values of m_t and v_t. The gradients are passed backward through the attention layer, the
+four LSTMs, and the 30 time steps (backpropagation through time). The starting settings
+follow [1]: batch size 64, at most 100 epochs, learning rate reduced when the validation
+error stops improving, and early stopping after 5 epochs without improvement.
+
+Stage 2: train XGBoost. The trained network gives the fused vector z for every training
+window. XGBoost (50 trees) is trained on z plus the window statistics to predict the capped
+RUL.
+
+Evaluation metrics. For N test engines with true RUL y_i, predicted RUL y_hat_i, and error
+d_i = y_hat_i - y_i:
+
+      RMSE = sqrt( (1/N) * sum of d_i^2 )
+      MAE  = (1/N) * sum of |d_i|
+      R2   = 1 - sum of (y_i - y_hat_i)^2 / sum of (y_i - y_mean)^2
+      PHM score  S = sum of [ exp(-d_i/13) - 1 ]   for d_i < 0   (early prediction)
+                  + sum of [ exp( d_i/10) - 1 ]   for d_i >= 0  (late prediction)
+
+Late predictions (d > 0) are punished more than early ones, because a late warning is more
+dangerous. A smaller RMSE, MAE, and S are better; an R2 close to 1 is better.
+
+Table 6.4: Evaluation metrics
++------------------------+----------------------------------------------------------------+
+| Metric                 | Purpose                                                        |
++========================+================================================================+
+| RMSE                   | Typical size of the prediction error in cycles (main accuracy  |
+|                        | metric)                                                        |
++------------------------+----------------------------------------------------------------+
+| MAE                    | Average absolute error in cycles                               |
++------------------------+----------------------------------------------------------------+
+| R2                     | How much of the change in the true RUL the predictions explain |
++------------------------+----------------------------------------------------------------+
+| PHM score              | Benchmark score that punishes late predictions more than early |
+|                        | ones                                                           |
++------------------------+----------------------------------------------------------------+
+| Alert correctness      | Engines with true RUL below 20 are flagged Critical; healthy   |
+|                        | engines are not                                                |
++------------------------+----------------------------------------------------------------+
+| Baseline comparison    | Multibranch model compared with a single-branch LSTM under     |
+|                        | identical settings                                             |
++------------------------+----------------------------------------------------------------+
+| Resource use           | Training time and prediction time on an ordinary laptop        |
++------------------------+----------------------------------------------------------------+
+
+
+
+7. System Architecture
+======================
+
+The system architecture shows the parts of the system and how data moves between them. It
+has nine modules: input, data processing, multibranch LSTM prediction, Digital Twin, Agentic
+AI, dashboard, data storage, output and alerts, and deployment.
+
+
+7.1 Overall System Architecture
+-------------------------------
+
+  +----------------------------------------------------------------------------------+
+  | 1. INPUT LAYER            engine sensor data (C-MAPSS files replayed as a stream)  |
+  +----------------------------------------------------------------------------------+
+                                           |
+  +----------------------------------------------------------------------------------+
+  | 2. DATA PROCESSING        acquisition > preprocessing > features > windows > check |
+  +----------------------------------------------------------------------------------+
+                                           |
+  +----------------------------------------------------------------------------------+
+  | 3. MULTIBRANCH LSTM LAYER sensor groups > 4 LSTMs > attention > XGBoost > health   |
+  +----------------------------------------------------------------------------------+
+          |                   |                       |                     |
+  +---------------+  +-----------------+  +--------------------+  +-----------------+
+  | 4. DIGITAL    |  | 5. AGENTIC AI   |  | 6. DASHBOARD / UI  |  | 7. DATA STORAGE |
+  |    TWIN       |  |    MODULE       |  |                    |  |                 |
+  +---------------+  +-----------------+  +--------------------+  +-----------------+
+                                           |
+  +----------------------------------------------------------------------------------+
+  | 8. OUTPUT / ALERTS     alerts, schedule, reports, summaries, export, access      |
+  +----------------------------------------------------------------------------------+
+  | 9. DEPLOYMENT          cloud, on-premise server, or web application              |
+  +----------------------------------------------------------------------------------+
+
+    Figure 7.1: Layers of the proposed system. (Insert the "Architecture Overview" diagram
+    from the Review-1 presentation here as the detailed picture.)
+
+  1. Input layer: receives the sensor data of the engine (temperature, pressure, speed, and
+     other readings). In this project the data comes from the C-MAPSS files; in a real
+     deployment it would come from live engine sensors.
+  2. Data processing pipeline: acquisition, preprocessing, feature engineering,
+     segmentation, and validation. It outputs processed windows with RUL labels.
+  3. Multibranch LSTM prediction layer: groups the sensors, runs the four LSTMs, fuses them,
+     predicts the RUL, and assesses health.
+  4. Digital Twin module: keeps the virtual engine in step with the latest health
+     information, and supports degradation visualization, what-if analysis, and maintenance
+     simulation.
+  5. Agentic AI module: detects anomalies, supports root-cause hints, and produces
+     recommendations and alerts.
+  6. Dashboard module: shows monitoring, RUL, health status, alerts, the maintenance
+     schedule, and reports.
+  7. Data storage module: keeps sensor data, predictions, maintenance logs, alert history,
+     and model files.
+  8. Output and alerts: real-time alerts, maintenance schedule, reports, summaries, data
+     export, and role-based access.
+  9. Deployment: cloud, on-premise server, or web application.
+
+Note: In the Review-1 diagram the Digital Twin module is drawn as a 3D engine. In the
+      implemented system the twin is shown with a lightweight colour-coded 2D engine
+      diagram, so that no Unity software or powerful GPU is needed.
+
+
+7.2 Data Acquisition and Preprocessing Layer
+--------------------------------------------
+
+  - Data acquisition: reads the sensor values of an engine cycle by cycle (the C-MAPSS files
+    are replayed) and keeps them in order by engine number and cycle.
+  - Data preprocessing: removes the constant sensors, scales the values with the stored
+    x_min and x_max, and flags unusual readings with the Isolation Forest.
+  - Feature engineering: keeps the 15 informative sensors and calculates the window
+    statistics (last value, mean, slope).
+  - Data segmentation: builds 30-cycle windows and splits the data into training,
+    validation, and test sets by engine.
+  - Data validation: checks that a window has 30 complete cycles, that all four sensor
+    groups are present, and that every value is inside the range seen in training. A window
+    that fails is rejected or flagged, and no prediction or alert is made from it.
+
+The output of this layer is a set of clean windows with their features and labels, ready for
+the prediction layer.
+
+
+7.3 Multibranch LSTM and Attention Fusion Layer
+-----------------------------------------------
+
+Table 7.1: Data shapes through the prediction layer
++----------------------+----------------------------------+------------------------------------+
+| Stage                | Input                            | Output                             |
++======================+==================================+====================================+
+| Sensor grouping      | One window, 30 x 15 (450 values) | Four windows: 30x3, 30x3, 30x4,    |
+|                      |                                  | 30x5                               |
++----------------------+----------------------------------+------------------------------------+
+| Branch LSTMs (4)     | One window per branch            | One summary vector h_k of 64       |
+|                      |                                  | numbers per branch                 |
++----------------------+----------------------------------+------------------------------------+
+| Attention            | Four vectors of 64 numbers       | Four weights (sum = 1) and one     |
+|                      |                                  | fused vector z of 64 numbers       |
++----------------------+----------------------------------+------------------------------------+
+| Feature join         | z and 45 window statistics       | One input vector of 109 numbers    |
+|                      |                                  | for XGBoost                        |
++----------------------+----------------------------------+------------------------------------+
+
+The formulas of this layer are in Sections 6.3 and 6.4.
+
+
+7.4 RUL Prediction and Digital Twin Layer
+-----------------------------------------
+
+XGBoost takes the input vector of 109 numbers and predicts the RUL (formulas in Section
+6.5). The RUL is turned into a health status with Table 6.2. The Digital Twin then updates
+the stored state of the engine: RUL, status, attention weights, anomaly flag, and sensor
+drift.
+
+Table 7.2 shows which engine locations each sensor branch represents. In the dashboard, the
+component linked to the branch with the largest attention weight (and the largest drift from
+healthy values) is highlighted in the engine diagram.
+
+Table 7.2: Sensor branches and the engine locations they represent
++--------------------+------------------------------+----------------------------------------+
+| Branch             | Sensors                      | Engine locations                       |
++====================+==============================+========================================+
+| Temperature        | T24, T30, T50                | LPC outlet, HPC outlet, LPT outlet     |
++--------------------+------------------------------+----------------------------------------+
+| Pressure           | P15, P30, Ps30               | Bypass duct, HPC outlet                |
++--------------------+------------------------------+----------------------------------------+
+| Rotational speed   | Nf, Nc, NRf, NRc             | Fan and core (high-pressure) shaft     |
++--------------------+------------------------------+----------------------------------------+
+| Other              | phi, BPR, htBleed, W31, W32  | Fuel flow, bypass flow, bleed air, HPT |
+|                    |                              | and LPT cooling                        |
++--------------------+------------------------------+----------------------------------------+
+
+
+7.5 Agentic AI and Maintenance Decision Support Layer
+-----------------------------------------------------
+
+The agent receives a short summary of each engine: predicted RUL, health status, attention
+weights, drifting sensors, and the anomaly flag. It chooses actions from the tools in Table
+6.3:
+
+  - Healthy: log the status only.
+  - Caution: log the status and generate a report that recommends an inspection.
+  - Critical: log the status, generate a report, create a maintenance ticket, and send an
+    alert.
+  - Input fault (invalid or corrupted data): generate a sensor-fault report; no RUL alert is
+    made from the bad data.
+
+The agent can only call the tools listed, and every call and result is saved in the audit
+log. It also gives root-cause hints: the branch with the largest attention weight and the
+sensors with the largest drift. The hint shows where to look first; it does not prove the
+physical cause.
+
+
+7.6 Dashboard, Alerts, and Deployment
+-------------------------------------
+
+The dashboard (built with Streamlit) is the screen that users see. It contains:
+
+  - Cards with the health status and the predicted RUL of the selected engine.
+  - Plots of the RUL trend and the sensor trends.
+  - A colour-coded engine diagram (green, yellow, red for each component).
+  - A what-if control for simulating changed conditions.
+  - The alert list and the log of agent actions.
+  - The maintenance schedule and the generated reports.
+
+Alerts can be sent as email, SMS, or application messages. The system can run on an ordinary
+laptop, on an on-premise server, in the cloud, or as a web application. The main software is
+Python with pandas and NumPy, scikit-learn, a deep-learning library (TensorFlow/Keras or
+PyTorch), XGBoost, and Streamlit.
+
+
+7.7 End-to-End System Workflow
+------------------------------
+
+  1. Data acquisition: the sensor readings of an engine arrive cycle by cycle.
+  2. Validation: each reading is checked for completeness and valid range.
+  3. Preprocessing: constant sensors are removed, values are scaled, and outliers are
+     flagged.
+  4. Windowing: the latest 30 valid cycles form the input window (30 x 15).
+  5. Sensor grouping: the window is split into temperature, pressure, speed, and other
+     branches.
+  6. Branch processing: each branch LSTM produces a summary vector.
+  7. Attention fusion: the four vectors are weighted and blended into the fused vector z.
+  8. RUL prediction: XGBoost predicts the RUL from z and the window statistics.
+  9. Health assessment: the RUL is mapped to Healthy, Caution, or Critical.
+  10. Digital Twin update: the new state, trend, and sensor drift are stored.
+  11. Agent decision: the agent logs, reports, creates a ticket, or sends an alert.
+  12. Display and logging: the dashboard shows the result and all decisions are saved.
+
+If a window is incomplete or a value is invalid, the validation step rejects or flags it,
+and no prediction or alert is made from bad data. The real accuracy and usefulness of the
+architecture will be known only after the experiments in Section 8.
+
+
+
+8. Experimental Results and System Validation
+=============================================
+
+This section describes how the system is tested. Some parts can already be completed with
+real facts: the dataset analysis (Section 8.2) and the test scenarios built from real
+engines (Section 8.7). The numbers that come from training the model are not available yet.
+They are shown as empty tables marked [TO BE FILLED AFTER EXPERIMENTS]. No result has been
+invented.
+
+
+8.1 Experimental Environment and Configuration
+----------------------------------------------
+
+Table 8.1 lists the planned settings. The model settings are the starting values from the
+reference study [1] and the project plan. Replace them with the values actually used when
+the experiments are run.
+
+Table 8.1: Planned experimental configuration
++------------------------+----------------------------------------------------------------+
+| Item                   | Planned setting                                                |
++========================+================================================================+
+| Programming language   | Python 3                                                       |
++------------------------+----------------------------------------------------------------+
+| Libraries              | pandas, NumPy, scikit-learn, TensorFlow/Keras (or PyTorch),    |
+|                        | XGBoost, matplotlib, Streamlit                                 |
++------------------------+----------------------------------------------------------------+
+| Hardware               | Ordinary laptop (for example Intel i5 or higher, 8 GB RAM or   |
+|                        | more); GPU optional                                            |
++------------------------+----------------------------------------------------------------+
+| Dataset                | NASA C-MAPSS FD001: train_FD001.txt, test_FD001.txt,           |
+|                        | RUL_FD001.txt                                                  |
++------------------------+----------------------------------------------------------------+
+| Input window           | 30 cycles x 15 sensors; four branches (3, 3, 4, 5 sensors)     |
++------------------------+----------------------------------------------------------------+
+| RUL label              | min(C_max - c, 125)                                            |
++------------------------+----------------------------------------------------------------+
+| Normalization          | Min-max, fitted on training data only                          |
++------------------------+----------------------------------------------------------------+
+| Data split             | By engine, for example 80 engines for training and 20 for      |
+|                        | validation; the 100 test engines are used only for the final   |
+|                        | test                                                           |
++------------------------+----------------------------------------------------------------+
+| LSTM (each branch)     | 64 units, layer normalization, dropout 0.2                     |
++------------------------+----------------------------------------------------------------+
+| Attention              | Score e_k = w . h_k + b, softmax over the four branches        |
++------------------------+----------------------------------------------------------------+
+| Training (stage 1)     | MSE loss, Adam, learning rate 0.001, batch size 64, at most    |
+|                        | 100 epochs, early stopping (patience 5)                        |
++------------------------+----------------------------------------------------------------+
+| XGBoost (stage 2)      | 50 trees, learning rate 0.1, maximum depth to be tuned (for    |
+|                        | example 3 to 6), lambda = 1                                    |
++------------------------+----------------------------------------------------------------+
+| Random seed            | Fixed (for example 42) so that results can be repeated         |
++------------------------+----------------------------------------------------------------+
+
+
+8.2 Dataset Analysis
+--------------------
+
+All numbers in this section were calculated directly from the dataset files.
+
+Table 8.2: Statistics of the FD001 data
++----------------------------------+----------------------------+----------------------------+
+| Item                             | Training file              | Test file                  |
++==================================+============================+============================+
+| Rows                             | 20,631                     | 13,096                     |
++----------------------------------+----------------------------+----------------------------+
+| Engines                          | 100                        | 100                        |
++----------------------------------+----------------------------+----------------------------+
+| Cycles per engine (min / mean /  | 128 / 206.3 / 362 (full    | 31 / 131.0 / 303 (cut off  |
+| max)                             | life)                      | before failure)            |
++----------------------------------+----------------------------+----------------------------+
+| Missing values                   | 0                          | 0                          |
++----------------------------------+----------------------------+----------------------------+
+| Duplicate rows                   | 0                          | 0                          |
++----------------------------------+----------------------------+----------------------------+
+| 30-cycle windows (step of 1      | 17,731                     | 100 (one per engine, the   |
+| cycle)                           |                            | last 30 cycles)            |
++----------------------------------+----------------------------+----------------------------+
+| Rows with raw RUL of 125 or more | 39.4% (label capped at     | -                          |
+|                                  | 125)                       |                            |
++----------------------------------+----------------------------+----------------------------+
+
+True RUL of the 100 test engines (from RUL_FD001.txt): minimum 7, median 86.0, mean 75.5,
+maximum 145 cycles. With the thresholds of Table 6.2, the test engines fall into the
+following groups:
+
+Table 8.3: Test engines by health status (from the true RUL)
++----------------+------------------------+------------------------+
+| Status         | True RUL               | Number of engines      |
++================+========================+========================+
+| Healthy        | More than 50           | 67                     |
++----------------+------------------------+------------------------+
+| Caution        | 20 to 50               | 20                     |
++----------------+------------------------+------------------------+
+| Critical       | Less than 20           | 13                     |
++----------------+------------------------+------------------------+
+| Total          |                        | 100                    |
++----------------+------------------------+------------------------+
+
+How do the sensors change as the engine wears out? The average value of each sensor in the
+healthy period of the training engines (raw RUL above 150 cycles, 5,607 rows) was compared
+with the average just before failure (raw RUL below 10 cycles, 1,000 rows).
+
+Table 8.4: Sensor averages in healthy operation and just before failure (training data)
++------------+------------------+--------------------+--------------+--------------+
+| Sensor     | Healthy mean     | Near-failure mean  | Change       | Change (%)   |
++============+==================+====================+==============+==============+
+| T50        | 1402.68          | 1427.39            | +24.71       | +1.76%       |
++------------+------------------+--------------------+--------------+--------------+
+| Ps30       | 47.35            | 48.10              | +0.75        | +1.58%       |
++------------+------------------+--------------------+--------------+--------------+
+| W31        | 38.93            | 38.47              | -0.46        | -1.19%       |
++------------+------------------+--------------------+--------------+--------------+
+| W32        | 23.36            | 23.08              | -0.28        | -1.18%       |
++------------+------------------+--------------------+--------------+--------------+
+| BPR        | 8.42             | 8.52               | +0.10        | +1.15%       |
++------------+------------------+--------------------+--------------+--------------+
+| htBleed    | 392.26           | 396.04             | +3.79        | +0.97%       |
++------------+------------------+--------------------+--------------+--------------+
+| T30        | 1586.92          | 1601.44            | +14.52       | +0.92%       |
++------------+------------------+--------------------+--------------+--------------+
+| Nc         | 9057.01          | 9095.53            | +38.53       | +0.43%       |
++------------+------------------+--------------------+--------------+--------------+
+| P30        | 553.96           | 551.63             | -2.34        | -0.42%       |
++------------+------------------+--------------------+--------------+--------------+
+| phi        | 521.92           | 519.93             | -1.99        | -0.38%       |
++------------+------------------+--------------------+--------------+--------------+
+| NRc        | 8138.29          | 8165.16            | +26.87       | +0.33%       |
++------------+------------------+--------------------+--------------+--------------+
+| T24        | 642.37           | 643.60             | +1.22        | +0.19%       |
++------------+------------------+--------------------+--------------+--------------+
+| NRf        | 2388.05          | 2388.22            | +0.17        | +0.01%       |
++------------+------------------+--------------------+--------------+--------------+
+| Nf         | 2388.06          | 2388.22            | +0.16        | +0.01%       |
++------------+------------------+--------------------+--------------+--------------+
+| P15        | 21.61            | 21.61              | +0.00        | +0.00%       |
++------------+------------------+--------------------+--------------+--------------+
+
+Observations:
+
+  - T50 (turbine outlet temperature) shows the clearest change, +1.76%, followed by Ps30
+    (static pressure at the HPC outlet, +1.58%) and the coolant bleed sensors W31 and W32
+    (about -1.2%).
+  - Temperatures and Ps30 rise and the coolant bleeds fall. This agrees with the single
+    fault mode of FD001, High-Pressure Compressor degradation, which makes the engine run
+    hotter and less efficiently.
+  - The sensors P15, Nf, and NRf change by less than 0.02%. They carry little information.
+  - Degradation is gradual. The dataset gives no failure limit for single sensors, so Table
+    8.4 describes observed behaviour and is not a set of alarm limits.
+
+
+8.3 Model Training and Validation Results
+-----------------------------------------
+
+[TO BE FILLED AFTER EXPERIMENTS] Record the following after training stage 1 (the
+multibranch LSTM with attention):
+
+Table 8.5: Training record
++----------------+------------------------+----------------------+------------------+
+| Epoch          | Training loss (MSE)    | Validation RMSE      | Learning rate    |
++================+========================+======================+==================+
+| 1              | ____                   | ____                 | ____             |
++----------------+------------------------+----------------------+------------------+
+| 5              | ____                   | ____                 | ____             |
++----------------+------------------------+----------------------+------------------+
+| 10             | ____                   | ____                 | ____             |
++----------------+------------------------+----------------------+------------------+
+| Best epoch     | ____                   | ____                 | ____             |
++----------------+------------------------+----------------------+------------------+
+| Last epoch     | ____                   | ____                 | ____             |
++----------------+------------------------+----------------------+------------------+
+
+  - Number of epochs run before early stopping: ____
+  - Total training time: ____ minutes on ____ (hardware)
+  - Number of readings or windows flagged by the Isolation Forest: ____
+  - Figure to include: training loss and validation RMSE against the epoch number.
+
+
+8.4 RUL Prediction Performance
+------------------------------
+
+[TO BE FILLED AFTER EXPERIMENTS] For each of the 100 test engines, predict the RUL from the
+last 30 cycles and compare it with RUL_FD001.txt.
+
+Table 8.6: Accuracy on the 100 FD001 test engines
++--------------------------+----------------------+
+| Metric                   | Value                |
++==========================+======================+
+| RMSE (cycles)            | ____                 |
++--------------------------+----------------------+
+| MAE (cycles)             | ____                 |
++--------------------------+----------------------+
+| R2                       | ____                 |
++--------------------------+----------------------+
+| PHM score                | ____                 |
++--------------------------+----------------------+
+
+Table 8.7: Accuracy by health status
++------------------------+------------+--------------+--------------+
+| Status (true RUL)      | Engines    | RMSE         | MAE          |
++========================+============+==============+==============+
+| Healthy (> 50)         | 67         | ____         | ____         |
++------------------------+------------+--------------+--------------+
+| Caution (20-50)        | 20         | ____         | ____         |
++------------------------+------------+--------------+--------------+
+| Critical (< 20)        | 13         | ____         | ____         |
++------------------------+------------+--------------+--------------+
+
+Table 8.8: Status correctness (rows = true status, columns = predicted status)
++----------------------+--------------------+--------------------+--------------------+
+| True status          | Predicted Healthy  | Predicted Caution  | Predicted Critical |
++======================+====================+====================+====================+
+| Healthy (67)         | __                 | __                 | __                 |
++----------------------+--------------------+--------------------+--------------------+
+| Caution (20)         | __                 | __                 | __                 |
++----------------------+--------------------+--------------------+--------------------+
+| Critical (13)        | __                 | __                 | __                 |
++----------------------+--------------------+--------------------+--------------------+
+
+  - Figures to include: predicted RUL against true RUL for the 100 engines; histogram of the
+    errors; errors sorted by true RUL.
+  - Also report how many predictions are early (d < 0) and how many are late (d > 0).
+
+
+8.5 Comparison with Baseline Models
+-----------------------------------
+
+[TO BE FILLED AFTER EXPERIMENTS] Train all models on the same data, with the same split, and
+test them on the same 100 engines.
+
+Table 8.9: Comparison on FD001
++----------------------------------------------+----------+----------+----------+--------------+
+| Model                                        | RMSE     | MAE      | R2       | PHM score    |
++==============================================+==========+==========+==========+==============+
+| A. Single-branch LSTM (all 15 sensors, one   | ____     | ____     | ____     | ____         |
+| LSTM, dense output)                          |          |          |          |              |
++----------------------------------------------+----------+----------+----------+--------------+
+| B. Multibranch LSTM + attention (dense       | ____     | ____     | ____     | ____         |
+| output)                                      |          |          |          |              |
++----------------------------------------------+----------+----------+----------+--------------+
+| C. Multibranch LSTM + attention + XGBoost    | ____     | ____     | ____     | ____         |
+| (proposed)                                   |          |          |          |              |
++----------------------------------------------+----------+----------+----------+--------------+
+
+For reference, the studies reviewed in Section 3 report the values in Table 8.10. They were
+obtained on N-CMAPSS, a different dataset, so they must not be compared directly with FD001
+results.
+
+Table 8.10: Values reported in the literature (N-CMAPSS)
++--------------------------------+--------------------------------+--------------------------+
+| Study                          | Model                          | Reported result          |
++================================+================================+==========================+
+| [1] Wan et al. (2026), DS01    | Multibranch LSTM + attention   | R2 = 0.9376, RMSE = 5.76 |
+|                                |                                | cycles                   |
++--------------------------------+--------------------------------+--------------------------+
+| [1] Wan et al. (2026), DS01    | Single-branch LSTM             | R2 = 0.7306              |
++--------------------------------+--------------------------------+--------------------------+
+| [1] Wan et al. (2026), DS01    | Transformer                    | R2 = 0.7810              |
++--------------------------------+--------------------------------+--------------------------+
+| [2] Xiao et al., DS02          | Engineformer                   | RMSE = 4.142 (3.708      |
+|                                |                                | after optimization)      |
++--------------------------------+--------------------------------+--------------------------+
+
+
+8.6 Ablation and Computational Efficiency Analysis
+--------------------------------------------------
+
+[TO BE FILLED AFTER EXPERIMENTS] In an ablation study, one part of the system is changed at
+a time to see how much that part helps.
+
+Table 8.11: Ablation plan
++--------------------------+------------------------------------------+----------+----------+
+| Variant                  | What is changed                          | RMSE     | R2       |
++==========================+==========================================+==========+==========+
+| 1. Full model            | Nothing (proposed system)                | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 2. No attention          | All four weights fixed at 0.25           | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 3. No branching          | One LSTM for all 15 sensors              | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 4. No XGBoost            | Dense output layer instead of XGBoost    | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 5. No window statistics  | XGBoost uses only the fused vector z     | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 6. Without P15           | Remove the nearly constant sensor (14    | ____     | ____     |
+|                          | sensors)                                 |          |          |
++--------------------------+------------------------------------------+----------+----------+
+| 7. No outlier removal    | Skip the Isolation Forest step           | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+| 8. No RUL cap            | Use the raw RUL as the label             | ____     | ____     |
++--------------------------+------------------------------------------+----------+----------+
+
+Computational cost. The size of the model follows from its design. The four LSTM layers have
+70,400 trainable values (Table 6.1), plus a small number for layer normalization, attention,
+and the output layer. The following must be measured:
+
+Table 8.12: Computational cost
++------------------------------------------------------+----------------------------+
+| Item                                                 | Value                      |
++======================================================+============================+
+| Trainable values in the four LSTM layers (from the   | 70,400                     |
+| design)                                              |                            |
++------------------------------------------------------+----------------------------+
+| Training time (stage 1 and stage 2)                  | ____                       |
++------------------------------------------------------+----------------------------+
+| Prediction time for one window                       | ____ ms                    |
++------------------------------------------------------+----------------------------+
+| Memory used during training                          | ____                       |
++------------------------------------------------------+----------------------------+
+| Saved model size                                     | ____                       |
++------------------------------------------------------+----------------------------+
+
+
+8.7 Input–Output Testing and Validation
+---------------------------------------
+
+Six test scenarios check the expected behaviour of the system. Three use real engines from
+the FD001 test set (a healthy engine, a caution engine, and a critical engine). Three use
+abnormal inputs (too little history, a corrupted reading, and missing sensors). The sensor
+values are the real readings of the last recorded cycle. The full inputs and outputs are in
+Appendix D.
+
+Table 8.13: Test scenarios
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| Test ID   | Scenario      | Data               | Expected      | Expected agent | Observed  |
+|           |               |                    | decision      | action         |           |
++===========+===============+====================+===============+================+===========+
+| REQ-001   | Healthy       | Test engine 1      | Valid;        | Log only       | ____      |
+|           | engine        | (true RUL 112)     | Healthy       |                |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| REQ-002   | Caution       | Test engine 18     | Valid;        | Generate       | ____      |
+|           |               | (true RUL 28)      | Caution       | report         |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| REQ-003   | Critical      | Test engine 34     | Valid;        | Report,        | ____      |
+|           |               | (true RUL 7)       | Critical      | ticket, alert  |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| ERR-001   | Incomplete    | Engine 1, first 20 | Rejected      | None           | ____      |
+|           | history       | cycles only        |               |                |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| ERR-002   | Out-of-range  | Engine 1 with T50  | Flagged as    | Sensor-fault   | ____      |
+|           | reading       | = 1800.00          | anomaly       | report         |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+| ERR-003   | Missing       | Engine 1 without   | Rejected      | None           | ____      |
+|           | sensor        | pressure sensors   |               |                |           |
+|           | channels      |                    |               |                |           |
++-----------+---------------+--------------------+---------------+----------------+-----------+
+
+A check on the real data. The sensor readings of the three real engines agree with their
+health status. T50 and Ps30 are compared with the training averages of Table 8.4:
+
+Table 8.14: Last-cycle readings of the three test engines against training averages
++--------------------------------+--------------+------------------+------------+------------+
+| Engine                         | True RUL     | Expected status  | T50        | Ps30       |
++================================+==============+==================+============+============+
+| Healthy average (training)     | > 150 (raw)  | -                | 1402.68    | 47.35      |
++--------------------------------+--------------+------------------+------------+------------+
+| Test engine 1                  | 112          | Healthy          | 1398.91    | 47.23      |
++--------------------------------+--------------+------------------+------------+------------+
+| Test engine 18                 | 28           | Caution          | 1419.18    | 47.70      |
++--------------------------------+--------------+------------------+------------+------------+
+| Test engine 34                 | 7            | Critical         | 1427.49    | 48.13      |
++--------------------------------+--------------+------------------+------------+------------+
+| Near-failure average           | < 10 (raw)   | -                | 1427.39    | 48.10      |
+| (training)                     |              |                  |            |            |
++--------------------------------+--------------+------------------+------------+------------+
+
+Engine 1 is below the healthy average of T50, engine 18 lies between the two averages, and
+engine 34 is almost equal to the near-failure average. The predicted RUL, status, and agent
+action in the "Observed" column of Table 8.13 are [TO BE FILLED AFTER EXPERIMENTS].
+
+
+8.8 Discussion of Results
+-------------------------
+
+What can be said now, from the dataset analysis:
+
+  - The sensors change in a clear and gradual way before failure (Table 8.4). A model that
+    reads trends over many cycles is therefore suitable, which supports the use of LSTM
+    windows.
+  - Temperatures, pressures, and coolant bleeds change in different directions and by
+    different amounts. This supports giving each sensor group its own branch.
+  - About 39% of the training rows are capped at 125, so the model is trained mainly on the
+    degradation phase.
+  - The test set has 67 healthy, 20 caution, and 13 critical engines, so the Critical group
+    is small. Accuracy results for this group should be reported with care.
+
+After the experiments, [TO BE FILLED AFTER EXPERIMENTS] discuss the following:
+
+  - Is the proposed model (C) better than the baselines (A and B)? By how much, and in which
+    status group?
+  - How do the attention weights change as the RUL falls? Does the temperature branch get
+    more weight near failure, as Table 8.4 suggests?
+  - Which engines have the largest errors, and why? Are the errors mostly early (safer) or
+    late (more dangerous)?
+  - What did the ablation study show? Did removing P15, the attention, or the RUL cap change
+    the results?
+  - Did every test scenario give the expected decision?
+
+Limits of the study (valid in any case):
+
+  - The data is simulated and is replayed. It is not from a real aircraft.
+  - Only the FD001 subset is used: one operating condition and one fault mode.
+  - The health thresholds (50 and 20 cycles) are chosen by the project and not given by the
+    dataset.
+  - The what-if simulation is a model estimate. It is not based on engine physics.
+  - The RUL is given as a single number without an uncertainty range.
+
+
+
+9. Conclusion and Future Work
+=============================
+
+
+Conclusion
+
+Reliable maintenance planning is important for aircraft engines, and both fixed-schedule and
+reactive maintenance have clear drawbacks. This project proposes a Digital Twin-Based
+Predictive Maintenance system that predicts the Remaining Useful Life with a Multibranch
+LSTM with attention fusion and XGBoost, using the NASA C-MAPSS FD001 dataset.
+
+The sensors are grouped into temperature, pressure, rotational-speed, and other branches, so
+the model learns the wear pattern of each sensor type before the branches are combined. A
+lightweight Digital Twin tracks the health of each engine cycle by cycle, and an AI agent
+turns the prediction into alerts, tickets, and recommendations. Everything is shown on a
+dashboard that needs neither Unity nor a dedicated GPU. In this way the system addresses the
+heavy visualization requirement and the lack of action on predictions found in the existing
+solution.
+
+The report also gives the full technical implementation with formulas, a worked example with
+real values from Engine 1, a data analysis showing how the sensors change before failure,
+and six test scenarios (three valid and three abnormal) built from real engines. The
+accuracy of the system will be known after the experiments of Section 8 are completed.
+
+
+Future Work
+
+  - Extend the system to FD002-FD004, with normalization for each operating condition, and
+    to the N-CMAPSS dataset.
+  - Add failure-mode classification to separate High-Pressure Compressor wear from fan wear
+    (FD003 and FD004).
+  - Give the RUL as a range (for example 42 +/- 6 cycles) instead of a single value.
+  - Add detailed sensor-level explanations, for example with SHAP.
+  - Add fleet-level monitoring that ranks several engines by urgency.
+  - Test the what-if simulation against more realistic physical models.
+  - Validate the system with real engine data when it becomes available.
+
+
+
+10. References
+==============
+
+  1. A. Wan, Z. Zhu, K. Al-Bukhaiti, R. Yin, J. Yuan, X. Cheng, and X. Ji, "Digital Twin
+     Framework for Interpretable Aero-Engine RUL Prediction via Multibranch LSTM and Unity
+     Visualization," IEEE Transactions on Reliability, vol. 75, pp. 1709-1719, 2026, doi:
+     10.1109/TR.2026.3686412.
+  2. D. Xiao, A. Yu, S. Song, H. Xiao, and Z. Wang, "Engineformer," a transformer-based
+     digital twin architecture for aero-engines. Available:
+     https://www.sciencedirect.com/science/article/abs/pii/S1474034625011668   [add year,
+     journal, and volume from the article page]
+  3. A. Saxena, K. Goebel, D. Simon, and N. Eklund, "Damage Propagation Modeling for
+     Aircraft Engine Run-to-Failure Simulation," in Proc. Int. Conf. on Prognostics and
+     Health Management (PHM Society), 2008, pp. 1-9.
+
+
+
+APPENDICES
+==========
+
+
+Appendix A: Worked Numerical Example (Technical Implementation with Real Values)
+--------------------------------------------------------------------------------
+
+This appendix follows one input window through the whole system, step by step, with the
+formulas of Section 6. The window is the first 30 cycles of Engine 1 of train_FD001.txt.
+
+Note: The sensor values, the min-max limits, and the RUL label come directly from the
+      dataset and can be checked in the files. The weights of the LSTM, the attention, and
+      the XGBoost trees are learned only by training. So this example uses small example
+      numbers for them (marked "example") and a hidden size of 2 instead of 64, to keep
+      every calculation short enough to follow by hand. The predicted RUL of 102 cycles is
+      an example value from the project notes, not a measured result.
+
+    Engine 1, cycles 1-30  ->  30 x 15 window (450 values)
+       -> 4 branches  ->  4 LSTMs  ->  4 summary vectors
+       -> attention scores -> softmax weights -> fused vector z
+       -> XGBoost (50 trees) -> predicted RUL  -> error against the label
+
+
+Step 0: RUL label
+
+      RUL_raw = C_max - c
+      RUL     = min(RUL_raw, 125)
+
+Engine 1 runs for C_max = 192 cycles. The window ends at cycle c = 30, so RUL_raw = 192 - 30
+= 162, and RUL = min(162, 125) = 125. The label of this window is y = 125 cycles.
+
+Table A.1: RUL labels of Engine 1 at selected cycles
++--------------+------------------------+------------------------------+
+| Cycle c      | RUL_raw = 192 - c      | RUL = min(RUL_raw, 125)      |
++==============+========================+==============================+
+| 1            | 191                    | 125                          |
++--------------+------------------------+------------------------------+
+| 30           | 162                    | 125                          |
++--------------+------------------------+------------------------------+
+| 67           | 125                    | 125                          |
++--------------+------------------------+------------------------------+
+| 68           | 124                    | 124                          |
++--------------+------------------------+------------------------------+
+| 100          | 92                     | 92                           |
++--------------+------------------------+------------------------------+
+| 150          | 42                     | 42                           |
++--------------+------------------------+------------------------------+
+| 192          | 0                      | 0                            |
++--------------+------------------------+------------------------------+
+
+
+Step 1: Input window and sensor grouping
+
+One input is the matrix X of 30 cycles x 15 sensors = 450 values. The 15 columns are split
+into four groups:
+
+Table A.2: Branches and the number of values
++----------------+--------------------------------+----------------+------------+
+| Branch         | Sensors                        | Window size    | Values     |
++================+================================+================+============+
+| Temperature    | T24, T30, T50                  | 30 x 3         | 90         |
++----------------+--------------------------------+----------------+------------+
+| Pressure       | P15, P30, Ps30                 | 30 x 3         | 90         |
++----------------+--------------------------------+----------------+------------+
+| Speed          | Nf, Nc, NRf, NRc               | 30 x 4         | 120        |
++----------------+--------------------------------+----------------+------------+
+| Other          | phi, BPR, htBleed, W31, W32    | 30 x 5         | 150        |
++----------------+--------------------------------+----------------+------------+
+| Total          |                                | 30 x 15        | 450        |
++----------------+--------------------------------+----------------+------------+
+
+Raw values of Engine 1 at the first cycle, the second cycle, and the last cycle of the
+window, with the smallest and largest value of each sensor in the training file (needed for
+Step 2):
+
+Table A.3: Raw sensor values (Engine 1) and training limits
++------------+-------------+-------------+-------------+-------------+-------------+
+| Sensor     | Cycle 1     | Cycle 2     | Cycle 30    | x_min       | x_max       |
++============+=============+=============+=============+=============+=============+
+| T24        | 641.82      | 642.15      | 642.20      | 641.21      | 644.53      |
++------------+-------------+-------------+-------------+-------------+-------------+
+| T30        | 1589.70     | 1591.82     | 1593.52     | 1571.04     | 1616.91     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| T50        | 1400.60     | 1403.14     | 1396.08     | 1382.25     | 1441.49     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| P15        | 21.61       | 21.61       | 21.61       | 21.60       | 21.61       |
++------------+-------------+-------------+-------------+-------------+-------------+
+| P30        | 554.36      | 553.75      | 554.37      | 549.85      | 556.06      |
++------------+-------------+-------------+-------------+-------------+-------------+
+| Ps30       | 47.47       | 47.49       | 47.40       | 46.85       | 48.53       |
++------------+-------------+-------------+-------------+-------------+-------------+
+| Nf         | 2388.06     | 2388.04     | 2388.07     | 2387.90     | 2388.56     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| Nc         | 9046.19     | 9044.07     | 9045.62     | 9021.73     | 9244.59     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| NRf        | 2388.02     | 2388.07     | 2388.00     | 2387.88     | 2388.56     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| NRc        | 8138.62     | 8131.49     | 8137.86     | 8099.94     | 8293.72     |
++------------+-------------+-------------+-------------+-------------+-------------+
+| phi        | 521.66      | 522.28      | 522.19      | 518.69      | 523.38      |
++------------+-------------+-------------+-------------+-------------+-------------+
+| BPR        | 8.42        | 8.43        | 8.41        | 8.32        | 8.58        |
++------------+-------------+-------------+-------------+-------------+-------------+
+| htBleed    | 392.00      | 392.00      | 390.00      | 388.00      | 400.00      |
++------------+-------------+-------------+-------------+-------------+-------------+
+| W31        | 39.06       | 39.00       | 39.05       | 38.14       | 39.43       |
++------------+-------------+-------------+-------------+-------------+-------------+
+| W32        | 23.42       | 23.42       | 23.41       | 22.89       | 23.62       |
++------------+-------------+-------------+-------------+-------------+-------------+
+
+
+Step 2: Min-max normalization
+
+      x_norm = (x - x_min) / (x_max - x_min)
+
+Example, T24 at cycle 1: x = 641.82, x_min = 641.21, x_max = 644.53.
+
+      x_norm = (641.82 - 641.21) / (644.53 - 641.21) = 0.61 / 3.32 = 0.1837
+
+Table A.4: Normalized values (Engine 1)
++------------+--------------+--------------+--------------+
+| Sensor     | Cycle 1      | Cycle 2      | Cycle 30     |
++============+==============+==============+==============+
+| T24        | 0.1837       | 0.2831       | 0.2982       |
++------------+--------------+--------------+--------------+
+| T30        | 0.4068       | 0.4530       | 0.4901       |
++------------+--------------+--------------+--------------+
+| T50        | 0.3098       | 0.3526       | 0.2335       |
++------------+--------------+--------------+--------------+
+| P15        | 1.0000       | 1.0000       | 1.0000       |
++------------+--------------+--------------+--------------+
+| P30        | 0.7262       | 0.6280       | 0.7279       |
++------------+--------------+--------------+--------------+
+| Ps30       | 0.3690       | 0.3810       | 0.3274       |
++------------+--------------+--------------+--------------+
+| Nf         | 0.2424       | 0.2121       | 0.2576       |
++------------+--------------+--------------+--------------+
+| Nc         | 0.1098       | 0.1002       | 0.1072       |
++------------+--------------+--------------+--------------+
+| NRf        | 0.2059       | 0.2794       | 0.1765       |
++------------+--------------+--------------+--------------+
+| NRc        | 0.1996       | 0.1628       | 0.1957       |
++------------+--------------+--------------+--------------+
+| phi        | 0.6333       | 0.7655       | 0.7463       |
++------------+--------------+--------------+--------------+
+| BPR        | 0.3640       | 0.4113       | 0.3140       |
++------------+--------------+--------------+--------------+
+| htBleed    | 0.3333       | 0.3333       | 0.1667       |
++------------+--------------+--------------+--------------+
+| W31        | 0.7132       | 0.6667       | 0.7054       |
++------------+--------------+--------------+--------------+
+| W32        | 0.7247       | 0.7310       | 0.7136       |
++------------+--------------+--------------+--------------+
+
+Note: P15 takes only the two values 21.60 and 21.61 in the training data, so its normalized
+      value is 0 or 1. It carries very little information.
+
+
+Step 3: LSTM calculation in one branch (temperature branch, hidden size 2)
+
+At each cycle t the LSTM calculates (see Section 6.3):
+
+      f_t = sigma(W_f.[h_(t-1), x_t] + b_f)        i_t = sigma(W_i.[h_(t-1), x_t] + b_i)
+      C~_t = tanh(W_C.[h_(t-1), x_t] + b_C)        C_t = f_t * C_(t-1) + i_t * C~_t
+      o_t = sigma(W_o.[h_(t-1), x_t] + b_o)        h_t = o_t * tanh(C_t)
+
+Start: h_0 = [0, 0] and C_0 = [0, 0]. The input x_t is the normalized (T24, T30, T50) of
+cycle t. The example parameters (in a real model they are learned) are:
+
+Table A.5: Example parameters of the temperature LSTM (not trained)
++----------------+----------------------------------+--------------------------+------------+
+| Gate           | W_x (2 x 3), one row per unit    | W_h (2 x 2)              | Bias b     |
++================+==================================+==========================+============+
+| Forget (f)     | [0.8, -0.4, 0.3] ; [0.2, 0.6,    | [0.5, -0.2] ; [0.1, 0.4] | [1.0, 1.0] |
+|                | -0.5]                            |                          |            |
++----------------+----------------------------------+--------------------------+------------+
+| Input (i)      | [0.7, 0.3, -0.2] ; [-0.4, 0.5,   | [0.3, 0.1] ; [-0.2, 0.5] | [0.0, 0.0] |
+|                | 0.6]                             |                          |            |
++----------------+----------------------------------+--------------------------+------------+
+| Candidate (C)  | [0.9, -0.6, 0.4] ; [0.3, 0.2,    | [0.4, -0.3] ; [0.2, 0.6] | [0.0, 0.0] |
+|                | 0.8]                             |                          |            |
++----------------+----------------------------------+--------------------------+------------+
+| Output (o)     | [0.5, 0.4, 0.3] ; [0.6, -0.5,    | [0.2, 0.3] ; [-0.1, 0.4] | [0.0, 0.0] |
+|                | 0.2]                             |                          |            |
++----------------+----------------------------------+--------------------------+------------+
+
+Hand calculation of the first forget-gate value at cycle 1 (the h terms are zero because h_0
+= 0):
+
+      z_f(1) = 0.8 x 0.1837 + (-0.4) x 0.4068 + 0.3 x 0.3098 + 1.0 = 1.0772
+      f(1)    = sigma(1.0772) = 1 / (1 + e^(-1.0772)) = 0.7460
+
+Table A.6: LSTM calculation, temperature branch, cycles 1 and 2
++----------------------------------+----------------------------+----------------------------+
+| Quantity                         | Cycle 1 (t = 1)            | Cycle 2 (t = 2)            |
++==================================+============================+============================+
+| Input x_t (T24, T30, T50)        | [0.1837, 0.4068, 0.3098]   | [0.2831, 0.4530, 0.3526]   |
++----------------------------------+----------------------------+----------------------------+
+| Previous hidden state h_(t-1)    | [0.0000, 0.0000]           | [0.0145, 0.1028]           |
++----------------------------------+----------------------------+----------------------------+
+| Previous memory C_(t-1)          | [0.0000, 0.0000]           | [0.0247, 0.2119]           |
++----------------------------------+----------------------------+----------------------------+
+| z_f = W_f.[h,x] + b_f            | [1.0772, 1.1259]           | [1.1378, 1.1947]           |
++----------------------------------+----------------------------+----------------------------+
+| Forget gate f_t = sigma(z_f)     | [0.7460, 0.7551]           | [0.7573, 0.7676]           |
++----------------------------------+----------------------------+----------------------------+
+| z_i = W_i.[h,x] + b_i            | [0.1887, 0.3158]           | [0.2782, 0.3733]           |
++----------------------------------+----------------------------+----------------------------+
+| Input gate i_t = sigma(z_i)      | [0.5470, 0.5783]           | [0.5691, 0.5923]           |
++----------------------------------+----------------------------+----------------------------+
+| z_C = W_C.[h,x] + b_C            | [0.0452, 0.3843]           | [0.0990, 0.5222]           |
++----------------------------------+----------------------------+----------------------------+
+| Candidate C~_t = tanh(z_C)       | [0.0452, 0.3664]           | [0.0987, 0.4794]           |
++----------------------------------+----------------------------+----------------------------+
+| New memory C_t = f*C_(t-1) +     | [0.0247, 0.2119]           | [0.0749, 0.4466]           |
+| i*C~                             |                            |                            |
++----------------------------------+----------------------------+----------------------------+
+| z_o = W_o.[h,x] + b_o            | [0.3475, -0.0312]          | [0.4623, 0.0536]           |
++----------------------------------+----------------------------+----------------------------+
+| Output gate o_t = sigma(z_o)     | [0.5860, 0.4922]           | [0.6136, 0.5134]           |
++----------------------------------+----------------------------+----------------------------+
+| Hidden state h_t = o*tanh(C_t)   | [0.0145, 0.1028]           | [0.0459, 0.2152]           |
++----------------------------------+----------------------------+----------------------------+
+
+At cycle 1 the memory is empty, so the forget gate has no effect yet: C_1 = 0.7460 x 0 +
+0.5470 x 0.0452 = 0.0247 (first unit). At cycle 2 the memory of cycle 1 is used: C_2 = f_2 x
+C_1 + i_2 x C~_2 = 0.7573 x 0.0247 + 0.5691 x 0.0987 = 0.0749. This is how the LSTM keeps a
+memory of earlier cycles. The same calculation is repeated up to cycle 30. The hidden state
+h_30 is the summary vector of the branch. The other three branches are processed in the same
+way, with their own example weights. The four summary vectors after cycle 30 are shown in
+Step 4.
+
+
+Step 4: Attention scores and softmax
+
+      e_k = w1 * h_k1 + w2 * h_k2                    (score of branch k)
+      alpha_k = exp(e_k) / (exp(e_1) + exp(e_2) + exp(e_3) + exp(e_4))        (softmax)
+
+Example attention weights: w = (5.0, 3.0) (learned in a real model).
+
+Table A.7: Attention for Engine 1, cycles 1-30
++----------------+----------------------+--------------+--------------+----------------+
+| Branch         | Summary vector h_k   | Score e_k    | exp(e_k)     | Weight alpha_k |
++================+======================+==============+==============+================+
+| Temperature    | [0.1802, 0.5240]     | 2.4728       | 11.8551      | 0.5376         |
++----------------+----------------------+--------------+--------------+----------------+
+| Pressure       | [0.3430, -0.5344]    | 0.1117       | 1.1182       | 0.0507         |
++----------------+----------------------+--------------+--------------+----------------+
+| Speed          | [-0.0851, 0.2624]    | 0.3618       | 1.4359       | 0.0651         |
++----------------+----------------------+--------------+--------------+----------------+
+| Other          | [0.5247, -0.1965]    | 2.0338       | 7.6434       | 0.3466         |
++----------------+----------------------+--------------+--------------+----------------+
+| Sum            |                      |              | 22.0527      | 1.0000         |
++----------------+----------------------+--------------+--------------+----------------+
+
+Example, temperature branch: e_1 = 5.0 x 0.1802 + 3.0 x 0.5240 = 0.9009 + 1.5719 = 2.4728;
+exp(2.4728) = 11.8551; alpha_1 = 11.8551 / 22.0527 = 0.5376. In this example the temperature
+branch gets the largest weight (53.8%), then the "Other" branch (34.7%). The weights add up
+to 1.
+
+
+Step 5: Weighted fusion
+
+      z = alpha_1*h_1 + alpha_2*h_2 + alpha_3*h_3 + alpha_4*h_4
+
+      z_1 = 0.5376 x (0.1802) + 0.0507 x (0.3430) + 0.0651 x (-0.0851) + 0.3466 x (0.5247) =
+          0.2906
+
+      z_2 = 0.5376 x (0.5240) + 0.0507 x (-0.5344) + 0.0651 x (0.2624) + 0.3466 x (-0.1965) =
+          0.2035
+
+The fused vector is z = [0.2906, 0.2035]. The whole window of 450 numbers is now a short row
+of numbers (2 numbers in the example; 64 in the real model). In the real system the 45
+window statistics are added to z before XGBoost.
+
+
+Step 6: XGBoost prediction and error
+
+      y_hat = F_0 + eta * [ f_1(z) + f_2(z) + ... + f_50(z) ]
+
+F_0 is the base value, the average label of the 17,731 training windows: F_0 = 80.64. Each
+of the 50 trees adds a small correction (multiplied by the learning rate eta). In this
+example the 50 corrections together move the prediction from 80.64 to y_hat = 102 cycles, so
+one tree adds about (102 - 80.64) / 50 = 0.43 cycles on average.
+
+How the first tree corrects the error (example). Before the first tree, every window has the
+prediction F_0 = 80.64. Suppose that a leaf of the first tree holds 10 training windows
+whose label is 125. For each of them, g = y_hat - y = 80.64 - 125 = -44.36 and h = 1. With
+lambda = 1 and eta = 0.1:
+
+      G = 10 x (-44.36) = -443.62      H = 10 x 1 = 10
+      w = -G / (H + lambda) = 443.62 / (10 + 1) = 40.33
+      new prediction = F_0 + eta x w = 80.64 + 0.1 x 40.33 = 84.67
+
+So the first tree moves the prediction of these windows from 80.64 towards the label 125.
+The next tree repeats the same idea on the new errors. After 50 small steps, the prediction
+of the example window reaches 102.
+
+Result for this window. Label y = 125; predicted RUL y_hat = 102. The error is:
+
+      error e = y - y_hat = 125 - 102 = 23 cycles
+
+The predicted RUL (102) is above 50, so the health status is Healthy (Table 6.2). The
+prediction is 23 cycles lower than the label. This is an early (cautious) prediction, which
+is safer than a late one.
+
+
+Step 7: Metrics for this one window
+
+With d = y_hat - y = -23 (N = 1):
+
+      squared error = d^2 = 529
+      RMSE = sqrt(529) = 23        MAE = |d| = 23
+      PHM score term (d < 0) = exp(-d/13) - 1 = exp(1.769) - 1 = 4.87
+
+In the real evaluation these values are averaged (RMSE, MAE) or summed (PHM score) over all
+100 test engines.
+
+
+Appendix B: Sensor Reference Table
+----------------------------------
+
+Table B.1: The 21 sensors of C-MAPSS
++-------+-------------+--------------------------------------+--------------------------------+
+| No.   | Symbol      | Meaning                              | Use in this project            |
++=======+=============+======================================+================================+
+| 1     | T2          | Total temperature at fan inlet       | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 2     | T24         | Total temperature at LPC outlet      | Temperature branch             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 3     | T30         | Total temperature at HPC outlet      | Temperature branch             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 4     | T50         | Total temperature at LPT outlet      | Temperature branch             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 5     | P2          | Pressure at fan inlet                | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 6     | P15         | Total pressure in bypass duct        | Pressure branch (nearly        |
+|       |             |                                      | constant)                      |
++-------+-------------+--------------------------------------+--------------------------------+
+| 7     | P30         | Total pressure at HPC outlet         | Pressure branch                |
++-------+-------------+--------------------------------------+--------------------------------+
+| 8     | Nf          | Physical fan speed                   | Speed branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 9     | Nc          | Physical core speed                  | Speed branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 10    | epr         | Engine pressure ratio (P50/P2)       | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 11    | Ps30        | Static pressure at HPC outlet        | Pressure branch                |
++-------+-------------+--------------------------------------+--------------------------------+
+| 12    | phi         | Ratio of fuel flow to Ps30           | Other branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 13    | NRf         | Corrected fan speed                  | Speed branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 14    | NRc         | Corrected core speed                 | Speed branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 15    | BPR         | Bypass ratio                         | Other branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 16    | farB        | Burner fuel-air ratio                | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 17    | htBleed     | Bleed enthalpy                       | Other branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 18    | Nf_dmd      | Demanded fan speed                   | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 19    | PCNfR_dmd   | Demanded corrected fan speed         | Constant - removed             |
++-------+-------------+--------------------------------------+--------------------------------+
+| 20    | W31         | HPT coolant bleed                    | Other branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+| 21    | W32         | LPT coolant bleed                    | Other branch                   |
++-------+-------------+--------------------------------------+--------------------------------+
+
+T = temperature, P = pressure, N = speed. LPC/HPC = low/high-pressure compressor; LPT/HPT =
+low/high-pressure turbine.
+
+
+Appendix C: Pseudo-Code of Training and Prediction
+--------------------------------------------------
+
+  TRAINING
+   1. for each engine in train_FD001: RUL = min(C_max - c, 125)
+   2. drop the 6 constant sensors; keep 15 sensors
+   3. fit the min-max limits (x_min, x_max) on the training data
+   4. normalize every value: x_norm = (x - x_min) / (x_max - x_min)
+   5. cut windows of 30 cycles; label = RUL at the last cycle
+   6. leave out windows with outliers flagged by the Isolation Forest
+   7. split the windows into 4 branches (temperature, pressure, speed, other)
+   8. repeat until the validation error stops improving:
+        for each batch of windows:
+            h_k   = LSTM_k(branch_k window)           for k = 1..4
+            e_k   = w . h_k + b ;  alpha = softmax(e)
+            z     = sum(alpha_k * h_k)
+            y_hat = v . z + c ;  loss = MSE(y_hat, y)
+            update all weights with Adam
+   9. compute z and the 45 window statistics for every training window
+  10. train XGBoost (50 trees) on these 109 numbers to predict the RUL
+  
+  PREDICTION (one engine)
+   1. take the last 30 cycles; keep 15 sensors; normalize with the stored x_min / x_max
+   2. validate the window (30 cycles, all branches present, values in range)
+   3. split into 4 branches -> LSTMs -> attention -> z
+   4. RUL = XGBoost(z and window statistics), clipped to 0..125
+   5. status = Healthy (>50) / Caution (20-50) / Critical (<20)
+   6. the Digital Twin stores the new state
+   7. the agent logs, makes a report, creates a ticket, or sends an alert
+
+
+Appendix D: Test Scenario Inputs and Expected Outputs
+-----------------------------------------------------
+
+The sensor values below are the real readings of the last recorded cycle of the engines in
+test_FD001.txt. The predicted RUL is produced by the trained model; the reference value is
+the true RUL from RUL_FD001.txt (not given to the model).
+
+
+D.1 Scenario 1 - Healthy engine (test engine 1)
+
+  Input:
+    {
+      "request_id": "REQ-001",
+      "engine_id": 1,
+      "source": "test_FD001.txt",
+      "window": { "start_cycle": 2, "end_cycle": 31, "shape": [30, 15] },
+      "latest_cycle_readings": {
+        "T24": 642.58, "T30": 1581.22, "T50": 1398.91,
+        "P15": 21.61, "P30": 554.42, "Ps30": 47.23,
+        "Nf": 2388.08, "Nc": 9056.40, "NRf": 2388.06, "NRc": 8130.11,
+        "phi": 521.79, "BPR": 8.40, "htBleed": 393, "W31": 38.81, "W32": 23.36
+      }
+    }
+
+  Expected output:
+    {
+      "request_id": "REQ-001",
+      "engine_id": 1,
+      "validation_status": "valid",
+      "predicted_rul_cycles": "model output (expected close to 112)",
+      "reference_true_rul": 112,
+      "health_status": "healthy",
+      "anomaly_flag": false,
+      "agent_action": "log_health_status",
+      "alert_sent": false
+    }
+
+
+D.2 Scenario 2 - Caution (test engine 18)
+
+  Input:
+    {
+      "request_id": "REQ-002",
+      "engine_id": 18,
+      "source": "test_FD001.txt",
+      "window": { "start_cycle": 104, "end_cycle": 133, "shape": [30, 15] },
+      "latest_cycle_readings": {
+        "T24": 643.00, "T30": 1600.45, "T50": 1419.18,
+        "P15": 21.61, "P30": 553.36, "Ps30": 47.70,
+        "Nf": 2388.14, "Nc": 9056.09, "NRf": 2388.19, "NRc": 8136.80,
+        "phi": 521.06, "BPR": 8.44, "htBleed": 395, "W31": 38.71, "W32": 23.26
+      }
+    }
+
+  Expected output:
+    {
+      "request_id": "REQ-002",
+      "engine_id": 18,
+      "validation_status": "valid",
+      "predicted_rul_cycles": "model output (expected close to 28)",
+      "reference_true_rul": 28,
+      "health_status": "caution",
+      "anomaly_flag": false,
+      "agent_action": "generate_report",
+      "alert_sent": false
+    }
+
+
+D.3 Scenario 3 - Critical (test engine 34)
+
+  Input:
+    {
+      "request_id": "REQ-003",
+      "engine_id": 34,
+      "source": "test_FD001.txt",
+      "window": { "start_cycle": 174, "end_cycle": 203, "shape": [30, 15] },
+      "latest_cycle_readings": {
+        "T24": 643.74, "T30": 1600.38, "T50": 1427.49,
+        "P15": 21.61, "P30": 551.77, "Ps30": 48.13,
+        "Nf": 2388.29, "Nc": 9036.27, "NRf": 2388.25, "NRc": 8122.11,
+        "phi": 519.44, "BPR": 8.52, "htBleed": 397, "W31": 38.62, "W32": 23.06
+      }
+    }
+
+  Expected output:
+    {
+      "request_id": "REQ-003",
+      "engine_id": 34,
+      "validation_status": "valid",
+      "predicted_rul_cycles": "model output (expected close to 7)",
+      "reference_true_rul": 7,
+      "health_status": "critical",
+      "anomaly_flag": false,
+      "agent_actions": ["generate_report", "create_maintenance_ticket",
+                        "send_alert"],
+      "alert_sent": true
+    }
+
+
+D.4 Scenario 4 - Incomplete operating history
+
+Engine 1 with only the first 20 cycles. (No FD001 test engine has fewer than 31 recorded
+cycles, so this case is created on purpose.)
+
+  Input:
+    {
+      "request_id": "ERR-001",
+      "engine_id": 1,
+      "source": "test_FD001.txt (first 20 cycles only)",
+      "window": { "start_cycle": 1, "end_cycle": 20, "shape": [20, 15] }
+    }
+
+  Expected output:
+    {
+      "request_id": "ERR-001",
+      "validation_status": "rejected",
+      "reason": "insufficient_history: 30 cycles required, 20 received",
+      "predicted_rul_cycles": null,
+      "agent_action": "none",
+      "alert_sent": false,
+      "audit_log": { "event": "input_rejected", "recorded": true }
+    }
+
+
+D.5 Scenario 5 - Corrupted or out-of-range sensor reading
+
+Engine 1 with the T50 reading changed to 1800.00. In the training data, T50 lies between
+1382.25 and 1441.49.
+
+  Input:
+    {
+      "request_id": "ERR-002",
+      "engine_id": 1,
+      "source": "test_FD001.txt (T50 value modified for testing)",
+      "window": { "start_cycle": 2, "end_cycle": 31, "shape": [30, 15] },
+      "latest_cycle_readings": { "T50": 1800.00, "other_sensors": "unchanged" }
+    }
+
+  Expected output:
+    {
+      "request_id": "ERR-002",
+      "validation_status": "flagged",
+      "anomaly_flag": true,
+      "reason": "T50 = 1800.00 is outside the training range",
+      "training_range": [1382.25, 1441.49],
+      "predicted_rul_cycles": null,
+      "agent_action": "generate_report",
+      "alert_sent": false,
+      "audit_log": { "event": "sensor_fault_detected", "recorded": true }
+    }
+
+
+D.6 Scenario 6 - Missing sensor channels
+
+Engine 1 with the three pressure sensors removed, so the pressure branch is incomplete.
+
+  Input:
+    {
+      "request_id": "ERR-003",
+      "engine_id": 1,
+      "source": "test_FD001.txt (pressure sensors removed for testing)",
+      "window": { "start_cycle": 2, "end_cycle": 31, "shape": [30, 12] },
+      "missing_sensors": ["P15", "P30", "Ps30"]
+    }
+
+  Expected output:
+    {
+      "request_id": "ERR-003",
+      "validation_status": "rejected",
+      "reason": "missing_sensor_channels: pressure branch incomplete",
+      "predicted_rul_cycles": null,
+      "agent_action": "none",
+      "alert_sent": false,
+      "audit_log": { "event": "input_rejected", "recorded": true }
+    }
+
+
+------------------------------ END OF DOCUMENT ------------------------------

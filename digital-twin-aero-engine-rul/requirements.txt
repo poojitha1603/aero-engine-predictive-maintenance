@@ -1,0 +1,11 @@
+# Python 3.10 or 3.11 is recommended (TensorFlow support). Create a virtual environment first (see README.md).
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+xgboost>=2.0
+tensorflow>=2.13        # Keras functional API; the team may switch to PyTorch ONLY by agreement of all four members
+matplotlib>=3.7
+streamlit>=1.30
+pytest>=7.4
+python-dotenv>=1.0      # for the optional LLM key in .env
+# anthropic>=0.30       # optional: LLM mode of the agent (uncomment only if used)
