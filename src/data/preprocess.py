@@ -2,11 +2,17 @@
 import numpy as np
 import pandas as pd
 
+from src import config
+
 
 def add_rul(df: pd.DataFrame) -> pd.DataFrame:
     """TRAIN data only. Add columns 'rul_raw' = C_max - cycle (C_max = last cycle of that unit) and 'rul' = min(rul_raw, config.RUL_CAP).
     Example: unit 1 has C_max = 192, so at cycle 30: rul_raw = 162, rul = 125."""
-    raise NotImplementedError
+    out = df.copy()
+    c_max = out.groupby("unit")["cycle"].transform("max")
+    out["rul_raw"] = c_max - out["cycle"]
+    out["rul"] = out["rul_raw"].clip(upper=config.RUL_CAP)
+    return out
 
 
 def fit_scaler(train_df: pd.DataFrame) -> dict:
